@@ -41,7 +41,13 @@ organisation organisations organization organizations programme programmes progr
 const IGNORE = new Set();
 export function setIgnoreWords(words) {
   IGNORE.clear();
-  (words || []).forEach(w => String(w).toLowerCase().split(/\s+/).filter(Boolean).forEach(x => { IGNORE.add(x); IGNORE.add(stem(x)); }));
+  (words || []).forEach(w => {
+    const lw = String(w).toLowerCase().trim();
+    if (!lw) return;
+    IGNORE.add(lw);                          // a concept name, e.g. 'computer science'
+    IGNORE.add(lw.split(/\s+/).join('-'));   // a phrase, as the text analysis joins it
+    if (!/\s/.test(lw)) IGNORE.add(stem(lw));
+  });
 }
 const skip = w => STOPWORDS.has(w) || IGNORE.has(w);
 
@@ -121,7 +127,7 @@ function analyze(text) {
       raw = raw.replace(/^-+|-+$/g, '');
       if (raw.length < 2) continue;
       const hit = CONCEPT_OF.get(raw) || CONCEPT_OF.get(stem(raw));
-      if (hit) hit.forEach(c => concepts.add(c));
+      if (hit) hit.forEach(c => { if (!IGNORE.has(c.toLowerCase())) concepts.add(c); });
       if (skip(raw)) continue;
       const syn = SYNONYMS[raw];
       const key = syn || stem(raw);

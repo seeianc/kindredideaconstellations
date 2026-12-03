@@ -20,6 +20,12 @@ export const SITE = {
   intro: 'Share your answer in two or three sentences. The board reads every idea, tags it automatically, and points you to the people thinking along the same lines.',
   maxIdeas: 500, // newest ideas loaded and compared
   // Words from the question (and any others) to leave out of tags and matching.
-  ignoreWords: ['convening', 'minutes', 'hour', 'sixty', 'want', 'get'],
+  ignoreWords: [
+    // the question
+    'convening', 'gathering', 'minutes', 'hour', 'sixty', 'want', 'get',
+    // words nearly everyone in this network will use
+    'computer science', 'cs', 'computing', 'student', 'students', 'teacher', 'teachers', 'teach', 'teaching',
+    'educators', 'class', 'classes', 'classroom', 'school', 'schools', 'network', 'colleagues', 'figure', 'plan',
+  ],
   maxGroups: 8,   // largest groups shown; ideas in smaller groups are listed under "Other ideas"
 };
