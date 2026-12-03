@@ -25,7 +25,8 @@ export const SITE = {
     'convening', 'gathering', 'minutes', 'hour', 'sixty', 'want', 'get',
     // words nearly everyone in this network will use
     'computer science', 'cs', 'computing', 'student', 'students', 'teacher', 'teachers', 'teach', 'teaching',
-    'educators', 'class', 'classes', 'classroom', 'school', 'schools', 'network', 'colleagues', 'figure', 'plan',
+    'educators', 'class', 'classes', 'classroom', 'classrooms', 'school', 'schools', 'kids', 'child', 'children',
+    'network', 'colleagues', 'figure', 'plan',
   ],
   maxGroups: 8,   // largest groups shown; ideas in smaller groups are listed under "Other ideas"
 };

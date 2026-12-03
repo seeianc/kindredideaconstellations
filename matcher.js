@@ -38,6 +38,8 @@ organisation organisations organization organizations programme programmes progr
 show showing shows alongside mapping map maps demo fits fit stronger sticks worth understand seeing telling tell
 beyond toward towards ways looking hoping excited curious especially particularly specific options option
 feel feels full fully confident offering offer
+made make pretty whatever group groups activity activities team teams grade grades level levels band bands alot ready
+ready-to-go few bit st nd rd th
 person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
 min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
@@ -76,7 +78,8 @@ const SYNONYMS = {
   mentors: 'mentor', mentoring: 'mentor', mentorship: 'mentor',
   jobs: 'career', job: 'career', careers: 'career', workforce: 'career', employment: 'career',
   energy: 'energy', solar: 'solar', renewable: 'energy', renewables: 'energy',
-  town: 'community', towns: 'community', village: 'community', communities: 'community', local: 'community',
+  town: 'community', towns: 'community', village: 'community', communities: 'community',
+  grad: 'graduate', grads: 'graduate', graduates: 'graduate',
 };
 
 // A light suffix-stripping stemmer (in the spirit of Porter) so that
@@ -131,7 +134,9 @@ export const CONCEPT_PREFIX = '#';
 // Add a word to NEVER_FIX if it is still being "corrected" wrongly.
 import { REAL_WORDS } from './real-words.js';
 const NEVER_FIX = new Set([]);
-const normalize = text => String(text || '').toLowerCase().replace(/[’']/g, '').replace(/\bmicro\s*:\s*bit/g, 'microbit');
+const normalize = text => String(text || '').toLowerCase().replace(/[’']/g, '')
+  .replace(/\bmicro\s*:\s*bit/g, 'microbit')
+  .replace(/\b(\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth)[\s-]+graders?\b/g, '$1 grade'); // "2nd graders" -> "2nd grade"
 const wordsIn = text => normalize(text).match(/[a-z][a-z0-9-]*/g) || [];
 
 const CONCEPT_WORDS = new Set();
@@ -200,12 +205,13 @@ function analyze(text, fixes = null) {
   for (const [re, joined] of PHRASES) lower = lower.replace(re, joined);
   const concepts = new Set();
   const sentences = lower.split(/[.!?;\n]+/).map(s => {
-    const words = s.match(/[a-z][a-z0-9-]*/g) || [];
+    const words = (s.match(/[a-z0-9][a-z0-9-]*/g) || []).filter(w => /[a-z]/.test(w)); // "2nd-grade", "6-8"; not plain numbers
     const out = [];
     for (let raw of words) {
       raw = raw.replace(/^-+|-+$/g, '');
-      if (raw.length < 2) continue;
-      const hit = CONCEPT_OF.get(raw) || CONCEPT_OF.get(stem(raw));
+      if (raw.length < 2 || (!/[a-z]/.test(raw) && !CONCEPT_OF.has(raw))) continue;
+      const base = SYNONYMS[raw] || raw; // "grads" is graduates, not grading
+      const hit = CONCEPT_OF.get(raw) || CONCEPT_OF.get(base) || CONCEPT_OF.get(stem(base));
       if (hit && !STOPWORDS.has(raw)) hit.forEach(c => { if (!IGNORE.has(c.toLowerCase())) concepts.add(c); });
       if (skip(raw)) continue;
       const syn = SYNONYMS[raw];
@@ -285,7 +291,7 @@ export function buildModel(ideas, opts = {}) {
   }).join(' ');
 
   // A label repeats another if they share a word ("AI & data" and "ai", "housing" and "affordable housing").
-  const wordsOf = l => l.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const wordsOf = l => l.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => SYNONYMS[w] || stem(w)); // "coding" repeats "code"
   const overlaps = (shown, label) => shown.some(x => wordsOf(x).some(w => wordsOf(label).includes(w)));
 
   const tagsFor = (vec, n = tagCount) => {
