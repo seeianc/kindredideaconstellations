@@ -40,6 +40,7 @@ beyond toward towards ways looking hoping excited curious especially particularl
 feel feels full fully confident offering offer
 made make pretty whatever group groups activity activities team teams grade grades level levels band bands alot ready
 ready-to-go few bit st nd rd th local
+look looks less side regular cover covers totally useful happy friend friends quick example examples support supports courses
 person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
 min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));

@@ -56,5 +56,5 @@ export const CONCEPTS = {
   'policy & requirements': ['policy', 'policies', 'graduation requirement', 'graduation requirements', 'state standards', 'doe', 'department of education', 'state requirements', 'legislation', 'mandate', 'mandates', 'requirement', 'requirements', 'compliance'],
   'scheduling & time': ['schedule', 'scheduling', 'master schedule', 'instructional time', 'class time', 'bell schedule', 'electives', 'elective', 'rotation', 'specials'],
   'funding & sustainability': ['funding', 'budget', 'budgets', 'grant', 'grants', 'sustainability', 'sustainable', 'sustain', 'scale', 'scaling', 'devices', 'chromebooks', 'ipads', 'infrastructure'],
-  'families & community': ['families', 'family', 'parents', 'parent', 'caregivers', 'community', 'communities', 'family night', 'showcase', 'outreach', 'partnerships', 'libraries', 'after-school', 'afterschool', 'summer camp'],
+  'families & community': ['families', 'family', 'parents', 'parent', 'caregivers', 'family night', 'showcase', 'family engagement', 'libraries', 'library', 'after-school', 'afterschool', 'summer camp'],
 };
