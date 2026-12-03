@@ -27,6 +27,8 @@ export const SITE = {
     'computer science', 'cs', 'computing', 'student', 'students', 'teacher', 'teachers', 'teach', 'teaching',
     'educators', 'class', 'classes', 'classroom', 'classrooms', 'school', 'schools', 'kids', 'child', 'children',
     'network', 'colleagues', 'figure', 'plan',
+    // the network's regional hubs: nearly every idea mentions a hub or hub event, so it says little
+    'hub', 'hubs',
   ],
   maxGroups: 8,   // largest groups shown; ideas in smaller groups are listed under "Other ideas"
 };
