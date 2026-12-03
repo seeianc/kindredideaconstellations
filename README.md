@@ -54,14 +54,15 @@ GitHub Pages lets browsers reuse files for up to 10 minutes. To make sure visito
 
 - Visitors can add ideas, but nobody can edit the text or delete ideas from the website. To remove an idea, open **Firestore Database › Data › ideas** in the Firebase console and delete the document.
 - The rules accept only initials (1 to 4 capital letters), the idea (20 to 600 characters), and optionally up to 5 keywords and up to 12 removed tags. Anything else is rejected, so the board stores no names or contact details.
-- Keywords and removed tags are the only things that can change after an idea is shared. The site offers this only on ideas shared from the same browser, but there are no accounts, so the rules can't enforce it: someone determined could change another idea's keywords. The idea text itself can't be changed.
+- Keywords and removed tags are the only things that can change after an idea is shared, and only by the browser the idea was shared from. The site signs each browser in anonymously (no account or sign-in screen); each new idea records that ID as its `owner`, and the rules only accept changes from it. The idea text itself can't be changed.
+- The anonymous sign-in lasts until the browser's site data is cleared, a private window is closed, or (in Safari) after about 7 days without a visit. After that the ideas stay on the board but their keywords can't be changed. Ideas shared before sign-in was added have no owner and can't be changed either.
 
 ## Keywords and removed tags
 
 - While writing an idea, people see the tags it will get. Tapping × removes a tag, and the next best term takes its place. They can also add up to 5 keywords of their own, which always show as tags (marked ✎) and count towards matching.
 - Removing a tag also stops it counting towards matches for that idea. Removing a concept (such as *coding*) also removes its words (*code*, *Scratch*), so they don't come straight back.
 - On their own ideas (shared from the same browser), people can remove tags, add keywords, or bring removed tags back at any time.
-- This needs the Firestore rules in `firestore.rules`. Paste them into **Firestore Database › Rules** in the Firebase console and click **Publish**. Until then ideas still save, just without keywords.
+- This needs two things in the Firebase console: **Authentication › Sign-in method › Anonymous** turned on, and the rules in `firestore.rules` pasted into **Firestore Database › Rules** and published. Until then ideas still save, just without keywords.
 - Ideas are public to anyone with the link. People who want to follow up on a match can do it in person or through whatever channel your group already uses.
 - For protection against spam bots, Firebase **App Check** with reCAPTCHA can be added later.
 

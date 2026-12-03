@@ -19,6 +19,11 @@ let myIds = new Set(store.get('kindred.mine', []));
 let openSimilar = new Set();
 let addIdea = null;      // set once the data source is ready
 let updateIdea = null;   // changes an idea's keywords and removed tags
+let userId = null;       // this browser's anonymous Firebase sign-in, which owns the ideas shared from it
+let demoMode = false;
+// Keywords can be changed on ideas this browser owns. Live, the Firestore rules check the owner;
+// in demo mode everything stays in this browser anyway.
+const canEdit = x => demoMode ? myIds.has(x.id) : Boolean(userId && x.owner === userId);
 let lastSubmit = 0;
 
 document.title = SITE.title;
@@ -34,6 +39,15 @@ async function startFirebase() {
     const { initializeApp } = await import(`${base}/firebase-app.js`);
     const fs = await import(`${base}/firebase-firestore.js`);
     const app = initializeApp(firebaseConfig);
+    // Anonymous sign-in: no account or sign-in screen, just an ID that stays with this browser,
+    // so the rules can let people change keywords on their own ideas and nobody else's.
+    const authReady = import(`${base}/firebase-auth.js`).then(async au => {
+      const auth = au.getAuth(app);
+      await auth.authStateReady();
+      if (!auth.currentUser) await au.signInAnonymously(auth);
+      userId = auth.currentUser.uid;
+      refresh();
+    }).catch(e => console.warn('Anonymous sign-in is not available, so keywords cannot be edited later.', e));
     const db = fs.getFirestore(app);
     const col = fs.collection(db, 'ideas');
     const q = fs.query(col, fs.orderBy('createdAt', 'desc'), fs.limit(SITE.maxIdeas || 500));
@@ -46,6 +60,7 @@ async function startFirebase() {
           text: String(x.text || ''),
           keywords: cleanKeywords(x.keywords),
           hidden: cleanHidden(x.hidden),
+          owner: typeof x.owner === 'string' ? x.owner : null,
           at: x.createdAt?.toMillis ? x.createdAt.toMillis() : Date.now(),
         };
       });
@@ -56,15 +71,17 @@ async function startFirebase() {
       setStatus('The board could not be loaded. Check the Firebase settings in config.js and the Firestore rules.');
     });
     addIdea = async data => {
+      await authReady;
       const doc = { initials: data.initials, text: data.text, createdAt: fs.serverTimestamp() };
+      if (userId) doc.owner = userId;
       if (data.keywords?.length) doc.keywords = data.keywords;
       if (data.hidden?.length) doc.hidden = data.hidden;
       try {
         return (await fs.addDoc(col, doc)).id;
       } catch (e) {
         // If the Firestore rules don't allow keywords yet, still save the idea itself.
-        if (e.code !== 'permission-denied' || !(doc.keywords || doc.hidden)) throw e;
-        delete doc.keywords; delete doc.hidden;
+        if (e.code !== 'permission-denied' || !(doc.keywords || doc.hidden || doc.owner)) throw e;
+        delete doc.keywords; delete doc.hidden; delete doc.owner;
         const id = (await fs.addDoc(col, doc)).id;
         keywordsBlocked = true;
         return id;
@@ -78,6 +95,7 @@ async function startFirebase() {
 }
 
 function startDemo() {
+  demoMode = true;
   const local = store.get('kindred.demo', []);
   const base = Date.now() - 86400000 * 3;
   ideas = [
@@ -426,7 +444,7 @@ async function changeIdea(id, patch, msgEl) {
   } catch (e) {
     console.error(e);
     if (msgEl) msgEl.textContent = e.code === 'permission-denied'
-      ? 'The board isn’t set up to save keyword changes yet. Ask the organiser to update the Firestore rules.'
+      ? 'This change wasn’t allowed. Keywords can only be changed from the browser the idea was shared from.'
       : 'That change could not be saved. Check your connection and try again.';
   }
 }
@@ -447,10 +465,10 @@ function renderIdeas() {
       <div class="by"><b style="color:var(--ink)">${esc(x.initials)}</b>${myIds.has(x.id) ? '<span class="mine-badge">You</span>' : ''}${x.sample ? ' · sample' : ''} · ${new Date(x.at).toLocaleDateString()}</div>
       <p>${esc(x.text)}</p>
       <div class="row">
-        <div class="chips">${myIds.has(x.id) ? editChips(model.tags[i], model.keywords[i], 'data-untag') : tagChips(model.tags[i])}</div>
+        <div class="chips">${canEdit(x) ? editChips(model.tags[i], model.keywords[i], 'data-untag') : tagChips(model.tags[i])}</div>
         ${sim.length ? `<button class="ghost" data-sim="${esc(x.id)}" aria-expanded="${open}">${open ? 'Hide' : 'Show'} similar ideas (${sim.length})</button>` : ''}
       </div>
-      ${myIds.has(x.id) ? keywordTools(x, i) : ''}
+      ${canEdit(x) ? keywordTools(x, i) : ''}
       ${open ? `<div class="similar">${sim.map(matchCard).join('')}</div>` : ''}
     </li>`;
   }).join('');

@@ -2,10 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /ideas/{ideaId} {
-      // Keywords an author added (up to 5) and tags they removed (up to 12): optional lists of short text.
-      function okLists(d) {
-        return (!('keywords' in d) || (d.keywords is list && d.keywords.size() <= 5))
-          && (!('hidden' in d) || (d.hidden is list && d.hidden.size() <= 12));
+      // Item i of list l, if there is one, is text of at most n characters.
+      function okItem(l, i, n) {
+        return l.size() <= i || (l[i] is string && l[i].size() <= n);
+      }
+      // Keywords an author added: up to 5, each up to 30 characters.
+      function okKeywords(d) {
+        return !('keywords' in d) || (d.keywords is list && d.keywords.size() <= 5
+          && okItem(d.keywords, 0, 30) && okItem(d.keywords, 1, 30) && okItem(d.keywords, 2, 30)
+          && okItem(d.keywords, 3, 30) && okItem(d.keywords, 4, 30));
+      }
+      // Tags an author removed: up to 12, each up to 60 characters.
+      function okHidden(d) {
+        return !('hidden' in d) || (d.hidden is list && d.hidden.size() <= 12
+          && okItem(d.hidden, 0, 60) && okItem(d.hidden, 1, 60) && okItem(d.hidden, 2, 60)
+          && okItem(d.hidden, 3, 60) && okItem(d.hidden, 4, 60) && okItem(d.hidden, 5, 60)
+          && okItem(d.hidden, 6, 60) && okItem(d.hidden, 7, 60) && okItem(d.hidden, 8, 60)
+          && okItem(d.hidden, 9, 60) && okItem(d.hidden, 10, 60) && okItem(d.hidden, 11, 60));
       }
 
       // Anyone can read the board.
@@ -13,20 +26,27 @@ service cloud.firestore {
 
       // Anyone can add an idea, but only in the expected shape:
       // 1-4 capital letters of initials, an idea of 20-600 characters, a server timestamp,
-      // and optionally keywords and removed tags.
-      allow create: if request.resource.data.keys().hasOnly(['initials', 'text', 'createdAt', 'keywords', 'hidden'])
+      // optionally keywords and removed tags, and optionally the owner: the anonymous
+      // sign-in ID of the browser it was shared from (which must be the sender's own).
+      allow create: if request.resource.data.keys().hasOnly(['initials', 'text', 'createdAt', 'keywords', 'hidden', 'owner'])
         && request.resource.data.initials is string
         && request.resource.data.initials.matches('^[A-Z]{1,4}$')
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 20
         && request.resource.data.text.size() <= 600
         && request.resource.data.createdAt == request.time
-        && okLists(request.resource.data);
+        && (!('owner' in request.resource.data) || (request.auth != null && request.resource.data.owner == request.auth.uid))
+        && okKeywords(request.resource.data)
+        && okHidden(request.resource.data);
 
-      // Only the keywords and removed tags can change after an idea is shared; the idea itself can't.
-      // (The site offers this on ideas shared from the same browser; there are no accounts.)
-      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keywords', 'hidden'])
-        && okLists(request.resource.data);
+      // Only the owner can change an idea's keywords and removed tags, and nothing else.
+      // Ideas without an owner (shared before sign-in was added) can't be changed.
+      allow update: if request.auth != null
+        && 'owner' in resource.data
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keywords', 'hidden'])
+        && okKeywords(request.resource.data)
+        && okHidden(request.resource.data);
 
       // Nobody can delete from the website. Moderate in the Firebase console.
       allow delete: if false;
