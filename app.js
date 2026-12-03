@@ -308,7 +308,7 @@ $('ideas').addEventListener('click', e => {
 $('search').addEventListener('input', renderIdeas);
 
 // ---------- form ----------
-// Letters only, uppercase, at most 4 (e.g. "i.c." -> "IC").
+// Letters only, uppercase, at most 4 (e.g. "j.s." -> "JS").
 const cleanInitials = v => v.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4);
 const countSentences = t => t.split(/[.!?]+(?:\s|$)/).filter(s => s.trim().split(/\s+/).length >= 2).length;
 
