@@ -37,7 +37,9 @@ spent compare swap new things partner partners ally allies relationship relation
 organisation organisations organization organizations programme programmes program programs model models
 show showing shows alongside mapping map maps demo fits fit stronger sticks worth understand seeing telling tell
 beyond toward towards ways looking hoping excited curious especially particularly specific options option
-feel feels full fully confident offering offer lessons approaches approach interested interesting space time hour hours minute minutes`
+feel feels full fully confident offering offer
+person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
+min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
 
 // Extra words to ignore, usually the words of the question people are answering.

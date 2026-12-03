@@ -17,23 +17,23 @@ export const CONCEPTS = {
   'computer science': ['computer science', 'cs', 'computing', 'cs education', 'cs ed', 'cs for all', 'csforall'],
   'computational thinking': ['computational thinking', 'ct', 'computational', 'abstraction', 'decomposition', 'pattern recognition', 'algorithmic thinking', 'algorithms', 'algorithm', 'logic', 'sequencing', 'loops', 'conditionals', 'debugging', 'problem solving', 'problem-solving'],
   coding: ['coding', 'code', 'programming', 'scratch', 'scratchjr', 'scratch jr', 'block-based', 'blocks', 'python', 'javascript', 'snap', 'code.org', 'app lab', 'game design', 'apps'],
-  unplugged: ['unplugged', 'offline', 'hands-on', 'manipulatives', 'kinesthetic'],
+  unplugged: ['unplugged', 'offline', 'hands-on', 'hands on', 'cardboard', 'manipulatives', 'kinesthetic'],
   'robotics & making': ['robotics', 'robot', 'robots', 'microbit', 'microbits', 'sphero', 'lego', 'arduino', 'bee-bot', 'bee-bots', 'beebot', 'drones', 'makerspace', 'maker', 'makers', 'physical computing', 'circuits', 'engineering', 'stem', 'steam'],
   'AI': ['ai', 'artificial intelligence', 'machine learning', 'chatgpt', 'generative', 'genai', 'ai literacy', 'chatbot', 'chatbots', 'large language', 'responsible use', 'acceptable use', 'academic integrity', 'ai ethics', 'ai policy'],
   'data science': ['data', 'data science', 'datasets', 'dataset', 'spreadsheets', 'visualization', 'visualisation', 'graphs', 'statistics'],
   'cyber & digital citizenship': ['cybersecurity', 'cyber', 'digital citizenship', 'online safety', 'privacy', 'internet safety', 'media literacy'],
 
   // Integration with other subjects
-  'math integration': ['math', 'maths', 'mathematics', 'geometry', 'algebra', 'fractions', 'number sense'],
+  'math integration': ['bootstrap', 'bootstrap algebra', 'math', 'maths', 'mathematics', 'geometry', 'algebra', 'fractions', 'number sense'],
   'science integration': ['science', 'sciences', 'ngss', 'biology', 'physics', 'chemistry', 'ecosystems', 'simulations', 'simulation'],
   'literacy integration': ['literacy', 'ela', 'reading', 'writing', 'storytelling', 'stories', 'story', 'language arts', 'english language arts', 'narrative'],
   'arts & humanities integration': ['art', 'arts', 'music', 'social studies', 'history', 'humanities', 'animation', 'creative', 'creativity'],
   'cross-curricular integration': ['integration', 'integrate', 'integrating', 'integrated', 'cross-curricular', 'interdisciplinary', 'embed', 'embedding', 'content areas', 'core subjects', 'across subjects'],
 
   // Grade bands
-  'early grades': ['elementary', 'primary', 'kindergarten', 'k-2', 'k-5', 'prek', 'pre-k', 'early childhood', 'early grades', 'first grade', 'second grade', 'third grade', 'lower grades', 'young learners'],
-  'middle school': ['middle school', 'middle', 'grades 6-8', '6-8', 'sixth grade', 'seventh grade', 'eighth grade', 'junior high'],
-  'high school': ['high school', 'secondary', 'ap csp', 'ap csa', 'ap computer science', 'dual enrollment', 'grades 9-12', '9-12'],
+  'elementary grades': ['elementary', 'primary', 'kindergarten', 'k-2', 'k-5', 'prek', 'pre-k', 'early childhood', 'early grades', 'first grade', 'second grade', 'third grade', 'fourth grade', 'fifth grade', '1st grade', '2nd grade', '3rd grade', '4th grade', '5th grade', 'lower grades', 'upper elementary', 'young learners'],
+  'middle school': ['middle school', 'middle', 'ms', 'grades 6-8', '6th grade', '7th grade', '8th grade', '6-8', 'sixth grade', 'seventh grade', 'eighth grade', 'junior high'],
+  'high school': ['high school', 'hs', 'secondary', '9th grade', '10th grade', '11th grade', '12th grade', 'ap csp', 'ap csa', 'ap computer science', 'dual enrollment', 'grades 9-12', '9-12'],
 
   // Workforce: skills gaps and needs, and how they connect to CS in the classroom
   'workforce skills gaps': ['skills gap', 'skills gaps', 'skill gaps', 'skills shortage', 'talent shortage', 'shortage', 'shortages', 'talent pipeline', 'pipeline', 'workforce', 'workforce needs', 'workforce development', 'workforce readiness', 'labor market', 'labour market', 'in-demand', 'high-demand', 'hiring', 'hire', 'unfilled', 'employer needs', 'job readiness', 'career readiness', 'career-ready', 'future of work', 'jobs'],
@@ -46,13 +46,14 @@ export const CONCEPTS = {
 
   // Teaching practice
   'professional learning': ['professional development', 'pd', 'professional learning', 'coaching', 'coach', 'coaches', 'training', 'plc', 'plcs', 'teacher capacity', 'upskilling', 'mentoring', 'mentor', 'co-teaching', 'peer observation', 'lesson study'],
-  'curriculum & standards': ['curriculum', 'curricula', 'standards', 'csta', 'scope and sequence', 'units', 'unit', 'lessons', 'lesson plans', 'framework', 'frameworks', 'alignment', 'vertical alignment'],
+  'curriculum & standards': ['curriculum', 'curricula', 'standards', 'csta', 'scope and sequence', 'units', 'unit', 'cs fundamentals', 'csf', 'csd', 'csp', 'cs discoveries', 'cs principles', 'pacing', 'adopted', 'adoption', 'lessons', 'lesson plans', 'framework', 'frameworks', 'alignment', 'vertical alignment'],
   assessment: ['assessment', 'assessments', 'assess', 'rubric', 'rubrics', 'grading', 'evidence', 'portfolios', 'portfolio', 'formative', 'summative', 'measuring', 'outcomes', 'evaluation'],
-  'student engagement': ['engagement', 'engaged', 'motivation', 'project-based', 'pbl', 'inquiry', 'student voice', 'student agency', 'agency', 'design thinking', 'hackathon', 'competitions', 'clubs', 'club', 'student-led', 'authentic'],
+  'student engagement': ['engagement', 'engaged', 'motivation', 'project-based', 'pbl', 'inquiry', 'student voice', 'student agency', 'agency', 'design thinking', 'hackathon', 'competitions', 'clubs', 'club', 'student-led', 'authentic', 'esports', 'e-sports'],
   'equity & access': ['equity', 'equitable', 'access', 'inclusion', 'inclusive', 'broadening participation', 'underrepresented', 'girls', 'women', 'multilingual', 'english learners', 'ell', 'ells', 'emergent bilinguals', 'special education', 'sped', 'iep', 'disabilities', 'accessibility', 'culturally responsive', 'culturally relevant', 'belonging', 'all students', 'rural', 'title i'],
 
   // Systems and leadership
   'leadership & systems': ['administrators', 'administrator', 'admin', 'principal', 'principals', 'leadership', 'district', 'districts', 'superintendent', 'buy-in', 'strategic plan', 'implementation plan', 'school board'],
+  'policy & requirements': ['policy', 'policies', 'graduation requirement', 'graduation requirements', 'state standards', 'doe', 'department of education', 'state requirements', 'legislation', 'mandate', 'mandates', 'requirement', 'requirements', 'compliance'],
   'scheduling & time': ['schedule', 'scheduling', 'master schedule', 'instructional time', 'class time', 'bell schedule', 'electives', 'elective', 'rotation', 'specials'],
   'funding & sustainability': ['funding', 'budget', 'budgets', 'grant', 'grants', 'sustainability', 'sustainable', 'sustain', 'scale', 'scaling', 'devices', 'chromebooks', 'ipads', 'infrastructure'],
   'families & community': ['families', 'family', 'parents', 'parent', 'caregivers', 'community', 'communities', 'family night', 'showcase', 'outreach', 'partnerships', 'libraries', 'after-school', 'afterschool', 'summer camp'],
