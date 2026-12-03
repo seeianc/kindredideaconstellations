@@ -88,11 +88,29 @@ function startDemo() {
 function setStatus(t) { $('status').textContent = t; }
 
 // ---------- rendering ----------
+const JOIN_MIN = 0.04; // how much an idea must overlap with a group, on average, to join it as a close match
 function refresh() {
   model = buildModel(ideas);
-  // Keep the largest groups (clusters come sorted by size); the rest are listed under "Not in a group yet".
+  // Keep the largest groups (clusters come sorted by size). Everyone else joins the group whose
+  // core members they overlap with most, if the overlap is clear enough; the rest are listed
+  // under "Not in a group yet". Members are ordered by how closely they fit their group.
   const maxGroups = SITE.maxGroups ?? 8;
-  model.clusters = model.clusters.slice(0, maxGroups);
+  const shown = model.clusters.slice(0, maxGroups);
+  model.otherClusters = model.clusters.slice(maxGroups).filter(c => c.members.length >= 3); // listed briefly as other possible groups
+  shown.forEach(c => { c.core = new Set(c.members); });
+  const fitTo = (i, c) => { let s = 0, n = 0; c.core.forEach(j => { if (j !== i) { s += model.sim[i][j]; n++; } }); return n ? s / n : 0; };
+  const inCore = new Set(shown.flatMap(c => c.members));
+  ideas.forEach((_, i) => {
+    if (inCore.has(i)) return;
+    let best = null, bestFit = JOIN_MIN;
+    shown.forEach(c => { const f = fitTo(i, c); if (f > bestFit) { best = c; bestFit = f; } });
+    if (best) best.members.push(i);
+  });
+  shown.forEach(c => {
+    c.fit = new Map(c.members.map(i => [i, fitTo(i, c)]));
+    c.members.sort((a, b) => c.fit.get(b) - c.fit.get(a));
+  });
+  model.clusters = shown;
   renderYours();
   renderGroups();
   renderIdeas();
@@ -258,48 +276,48 @@ function sharedConcepts(members) {
   return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
 }
 
-// The shown group an idea overlaps with most on average, or -1 if none overlaps enough.
-function closestGroup(i) {
-  let best = -1, bestScore = 0.04;
-  model.clusters.forEach((c, k) => {
-    const s = c.members.reduce((t, j) => t + model.sim[i][j], 0) / c.members.length;
-    if (s > bestScore) { best = k; bestScore = s; }
-  });
-  return best;
-}
-
 function renderGroups() {
   if (!model.clusters.length) {
     $('groups').innerHTML = '<p class="empty">Groups appear once a few related ideas are on the board.</p>';
     return;
   }
-  const groupName = k => model.clusters[k].label.slice(0, 2).join(' · ');
   const cards = model.clusters.map((c, k) => {
     const shared = sharedConcepts(c.members);
     return `
     <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
       <h3>${esc(c.label.join(' · '))}</h3>
-      <div class="n">${c.members.length} ideas</div>
+      <div class="n">${c.members.length} ideas${c.members.length > c.core.size ? ` · ${c.core.size} core, ${c.members.length - c.core.size} close ${c.members.length - c.core.size === 1 ? 'match' : 'matches'}` : ''} · closest fit first</div>
       ${shared.length ? `<div class="concepts"><span>Shared CS concepts</span><div class="chips">${shared.map(([name, n]) =>
         `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div></div>` : ''}
-      <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+      <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}${c.core.has(i) ? '' : ' <span class="fitTag">close match</span>'}</li>`).join('')}</ul>
     </article>`;
   }).join('');
 
-  // Everyone else: ideas in smaller groups or none, each pointed to the closest group to join.
+  // Everyone with no close match to any group.
   const inShown = new Set(model.clusters.flatMap(c => c.members));
   const rest = ideas.map((_, i) => i).filter(i => !inShown.has(i));
   const restCard = rest.length ? `
     <article class="group" style="border-top-color:#8d96c4">
       <h3>Not in a group yet</h3>
-      <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'}, with the closest group to join</div>
-      <ul>${rest.map(i => {
-        const k = closestGroup(i);
-        return `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}
-          <div class="joinHint">${k >= 0 ? `<i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>Closest: ${esc(groupName(k))}` : 'No clear match yet'}</div></li>`;
-      }).join('')}</ul>
+      <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'} with no close match to a group yet</div>
+      <ul>${rest.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
     </article>` : '';
-  $('groups').innerHTML = cards + restCard;
+  // Smaller clusters that didn't make the main groups: listed briefly as other possible sessions.
+  const groupOf = new Map();
+  model.clusters.forEach((c, k) => c.members.forEach(i => groupOf.set(i, k)));
+  const others = model.otherClusters.length ? `
+    <section class="otherGroups">
+      <h3>Other possible groups</h3>
+      <p class="sub">Smaller clusters that could plan a session of their own. The dot shows which group above each person is in now.</p>
+      <ul>${model.otherClusters.map(c => {
+        const shared = sharedConcepts(c.members).slice(0, 3);
+        return `<li><div class="og-head"><b>${esc(c.label.slice(0, 3).join(' · '))}</b> <span class="og-n">${c.members.length} ideas</span></div>
+          ${shared.length ? `<div class="chips">${shared.map(([name, n]) => `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div>` : ''}
+          <div class="og-people">${c.members.map(i => { const k = groupOf.get(i);
+            return `<span title="${esc(snippet(ideas[i].text, 120))}"><i style="background:${k === undefined ? '#8d96c4' : GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(ideas[i].initials)}</span>`; }).join('')}</div></li>`;
+      }).join('')}</ul>
+    </section>` : '';
+  $('groups').innerHTML = cards + restCard + others;
 }
 
 function renderIdeas() {

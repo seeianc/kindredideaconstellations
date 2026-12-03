@@ -65,6 +65,13 @@ All of this happens in `matcher.js`:
 6. **Groups.** **Average-linkage hierarchical clustering** repeatedly merges the two groups whose ideas are most similar on average, and stops when no pair averages 0.09 or more. Each group is named by the words its members share most.
 7. **Constellation map.** Brighter stars connect more strongly to the rest of the board. Drag a star to pull it out: its links stay attached, its neighbours follow a little, and it stays put until you press ↺. Zoom with the buttons, pinch or Ctrl/⌘ + scroll, drag to pan, or go full screen. Every idea is drawn as a star. Each idea is linked to its three most similar ideas, with thicker lines for stronger overlap, and stars take their group's colour. The layout uses the **Fruchterman–Reingold force-directed algorithm**: all stars push apart, while linked stars and members of the same group pull together, so related ideas settle near each other.
 
+### Planning groups
+
+- The 8 largest groups (`maxGroups` in `config.js`) are shown as planning groups. Each starts from a core of closely related ideas.
+- Everyone else joins the group whose core they overlap with most, marked **close match**, if the overlap is clear enough (`JOIN_MIN` in `app.js`). Ideas with no clear overlap are listed under **Not in a group yet**.
+- Within each group, ideas are listed closest fit first.
+- Smaller clusters of 3 or more that didn't make the 8 are listed under **Other possible groups**, with their shared concepts and members, as ideas for extra sessions.
+
 ### Concepts and ignored words
 
 - **Concepts** (`concepts.js`) link different wordings of one topic. They are tuned for a network of educators and administrators integrating computer science and computational thinking: "Bee-Bots", "Sphero" and "makerspace" all count towards *robotics & making*; "PD", "coaching" and "PLC" towards *professional learning*; "kindergarten" and "K-2" towards *elementary grades*; "MS" and "HS" read as middle and high school; program names such as CS Fundamentals and Bootstrap are recognised. Each idea keeps its own words too, so ideas that share the exact word still score higher. Concepts often become tags and group names.
