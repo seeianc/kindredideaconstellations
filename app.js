@@ -162,8 +162,13 @@ function renderSky() {
   // Stretch the result to fill the drawing area evenly (unless someone has placed stars by hand).
   if (n > 1 && !pinned.size) {
     const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    pos.forEach(p => { p.x = (p.x - x0) / ((x1 - x0) || 1); p.y = (p.y - y0) / ((y1 - y0) || 1); });
+    // Scale to the middle 92% of stars, so a few far-off unconnected stars don't squeeze the rest
+    // into the centre; stragglers are kept just inside the edge.
+    const q = (v, f) => { const s = [...v].sort((a, b) => a - b); return s[Math.round(f * (s.length - 1))]; };
+    const cut = n >= 20 ? 0.04 : 0;
+    const x0 = q(xs, cut), x1 = q(xs, 1 - cut), y0 = q(ys, cut), y1 = q(ys, 1 - cut);
+    const fit = (v, a, b) => Math.max(-0.03, Math.min(1.03, (v - a) / ((b - a) || 1)));
+    pos.forEach(p => { p.x = fit(p.x, x0, x1); p.y = fit(p.y, y0, y1); });
   }
   layout = {};
   ideas.forEach((x, i) => { layout[x.id] = pos[i]; });
@@ -203,14 +208,15 @@ function drawSky() {
     const a = P(e.a), b = P(e.b);
     return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${sky.color[e.a] === sky.color[e.b] ? sky.color[e.a] : '#aab3e0'}" stroke-opacity="${(0.25 + e.s * 1.6).toFixed(2)}" stroke-width="${(0.8 + e.s * 9).toFixed(1)}" stroke-linecap="round"/>`;
   }).join('');
+  const starScale = ideas.length > 80 ? 0.72 : ideas.length > 40 ? 0.86 : 1; // smaller stars on a busy board
   const stars = ideas.map((x, i) => {
-    const c = P(i), mine = myIds.has(x.id), r = mine ? 17 : (small ? 12 : 14);
+    const c = P(i), mine = myIds.has(x.id), r = Math.round((mine ? 17 : (small ? 12 : 14)) * starScale);
     const fill = mine ? '#ffd23f' : sky.color[i], g = mine ? 1 : sky.glow[i];
     return `<g class="node" data-i="${i}" tabindex="0" role="button" aria-label="${esc(x.initials)}: ${esc(snippet(x.text, 80))}">
-      ${g > 0.6 ? `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + 14 + 16 * g).toFixed(1)}" fill="url(#starGlow)" style="color:${fill}" opacity="${(g * 0.7).toFixed(2)}" pointer-events="none"/>` : ''}
-      <circle class="halo${mine ? ' me' : ''}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + 4 + 10 * g).toFixed(1)}" fill="${fill}" opacity="${(0.08 + 0.3 * g).toFixed(2)}"/>
+      ${g > 0.6 ? `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + (14 + 16 * g) * starScale).toFixed(1)}" fill="url(#starGlow)" style="color:${fill}" opacity="${(g * 0.7).toFixed(2)}" pointer-events="none"/>` : ''}
+      <circle class="halo${mine ? ' me' : ''}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + (4 + 10 * g) * starScale).toFixed(1)}" fill="${fill}" opacity="${(0.08 + 0.3 * g).toFixed(2)}"/>
       <circle class="core" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${(0.45 + 0.55 * g).toFixed(2)}"/>
-      <text x="${c.x.toFixed(1)}" y="${(c.y + 4).toFixed(1)}" text-anchor="middle" font-size="${small ? 10 : 11}" font-weight="700" fill="${mine ? '#3a2c00' : '#fff'}" font-family="Familjen Grotesk, sans-serif" pointer-events="none">${esc(x.initials)}</text>
+      <text x="${c.x.toFixed(1)}" y="${(c.y + 4).toFixed(1)}" text-anchor="middle" font-size="${Math.max(8, Math.round((small ? 10 : 11) * starScale))}" font-weight="700" fill="${mine ? '#3a2c00' : '#fff'}" font-family="Familjen Grotesk, sans-serif" pointer-events="none">${esc(x.initials)}</text>
     </g>`;
   }).join('');
   const defs = '<defs><radialGradient id="starGlow"><stop offset="0" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>';
