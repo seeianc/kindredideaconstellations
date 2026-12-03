@@ -12,6 +12,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Inte
 h1, h2, h3 { font-family: "Familjen Grotesk", Inter, sans-serif; line-height: 1.1; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(32px, 5vw, 48px); }
 h2 { font-size: clamp(22px, 3vw, 30px); margin-bottom: 8px; }
+.question { font-family: "Familjen Grotesk", Inter, sans-serif; font-weight: 500; font-size: clamp(20px, 3vw, 28px); line-height: 1.25; margin: 12px 0 0; max-width: 40ch; text-wrap: balance; }
 h3 { font-size: 18px; }
 .band { padding: clamp(20px, 3.5vw, 44px) max(5vw, 16px); }
 .top { padding-bottom: 0; }

@@ -21,6 +21,7 @@ let lastSubmit = 0;
 
 document.title = SITE.title;
 $('siteTitle').textContent = SITE.title;
+$('siteQuestion').textContent = SITE.question;
 $('siteIntro').textContent = SITE.intro;
 
 // ---------- data source ----------

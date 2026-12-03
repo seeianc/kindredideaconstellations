@@ -16,6 +16,7 @@ export const firebaseConfig = {
 // Board settings
 export const SITE = {
   title: 'Kindred Ideas',
-  intro: 'Share an idea in two or three sentences in response to: "What do you want to get out of this convening and what would you do with 60 minutes?" The board reads every idea, tags it automatically, and points you to the people thinking along the same lines.',
+  question: 'What do you want to get out of this convening, and what would you do with 60 minutes?',
+  intro: 'Share your answer in two or three sentences. The board reads every idea, tags it automatically, and points you to the people thinking along the same lines.',
   maxIdeas: 500, // newest ideas loaded and compared
 };
