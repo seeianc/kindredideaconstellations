@@ -103,6 +103,31 @@ function refresh() {
 // Stars are ideas. A force-directed layout pulls similar ideas together
 // (springs weighted by cosine similarity) and pushes all stars apart.
 let layout = {};   // idea id -> {x, y} in 0..1, kept between renders so stars don't jump
+const pinned = new Set(); // ids of stars someone has dragged; they stay where they were put until Reset
+
+// One step of the force layout. Stars for which fixed(i) is true don't move.
+function layoutStep(pos, springs, k, temp, fixed) {
+  const n = pos.length, f = pos.map(() => ({ x: 0, y: 0 }));
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    let dx = pos[a].x - pos[b].x, dy = pos[a].y - pos[b].y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, r = (k * k) / d;
+    dx /= d; dy /= d;
+    f[a].x += dx * r; f[a].y += dy * r; f[b].x -= dx * r; f[b].y -= dy * r;
+  }
+  for (const sp of springs) {
+    let dx = pos[sp.b].x - pos[sp.a].x, dy = pos[sp.b].y - pos[sp.a].y;
+    const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, att = (d * d / k) * sp.w * 0.5;
+    dx /= d; dy /= d;
+    f[sp.a].x += dx * att; f[sp.a].y += dy * att; f[sp.b].x -= dx * att; f[sp.b].y -= dy * att;
+  }
+  pos.forEach((p, i) => {
+    if (fixed(i)) return;
+    f[i].x += (0.5 - p.x) * 2.2 * k; f[i].y += (0.5 - p.y) * 2.2 * k; // gravity keeps separate groups in view
+    const m = Math.hypot(f[i].x, f[i].y) || 1, step = Math.min(m, temp);
+    p.x = Math.max(-0.05, Math.min(1.05, p.x + (f[i].x / m) * step));
+    p.y = Math.max(-0.05, Math.min(1.05, p.y + (f[i].y / m) * step));
+  });
+}
 let sky = null;    // {edges, color} for drawing
 const view = { k: 1, x: 0, y: 0 }; // map zoom (k) and pan (x, y), see zoomAt
 
@@ -131,30 +156,11 @@ function renderSky() {
   const pos = ideas.map((x, i) => layout[x.id] ? { ...layout[x.id] }
     : { x: 0.5 + 0.35 * Math.cos(i * 2.39996) * Math.sqrt((i + 1) / (n + 1)), y: 0.5 + 0.35 * Math.sin(i * 2.39996) * Math.sqrt((i + 1) / (n + 1)) });
   const k = 0.55 * Math.sqrt(1 / Math.max(n, 1));
-  const ITER = 400;
-  for (let it = 0; it < ITER; it++) {
-    const f = pos.map(() => ({ x: 0, y: 0 }));
-    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
-      let dx = pos[a].x - pos[b].x, dy = pos[a].y - pos[b].y;
-      const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, r = (k * k) / d;
-      dx /= d; dy /= d;
-      f[a].x += dx * r; f[a].y += dy * r; f[b].x -= dx * r; f[b].y -= dy * r;
-    }
-    for (const sp of springs) {
-      let dx = pos[sp.b].x - pos[sp.a].x, dy = pos[sp.b].y - pos[sp.a].y;
-      const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, att = (d * d / k) * sp.w * 0.5;
-      dx /= d; dy /= d;
-      f[sp.a].x += dx * att; f[sp.a].y += dy * att; f[sp.b].x -= dx * att; f[sp.b].y -= dy * att;
-    }
-    const temp = 0.08 * (1 - it / ITER) + 0.002;
-    pos.forEach((p, i) => {
-      f[i].x += (0.5 - p.x) * 2.2 * k; f[i].y += (0.5 - p.y) * 2.2 * k; // gravity keeps separate groups in view
-      const m = Math.hypot(f[i].x, f[i].y) || 1, step = Math.min(m, temp);
-      p.x += (f[i].x / m) * step; p.y += (f[i].y / m) * step;
-    });
-  }
-  // Stretch the result to fill the drawing area evenly.
-  if (n > 1) {
+  starDrag = null; // indexes change when the board updates
+  const ITER = 400, isPinned = i => pinned.has(ideas[i].id);
+  for (let it = 0; it < ITER; it++) layoutStep(pos, springs, k, 0.08 * (1 - it / ITER) + 0.002, isPinned);
+  // Stretch the result to fill the drawing area evenly (unless someone has placed stars by hand).
+  if (n > 1 && !pinned.size) {
     const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     pos.forEach(p => { p.x = (p.x - x0) / ((x1 - x0) || 1); p.y = (p.y - y0) / ((y1 - y0) || 1); });
@@ -166,7 +172,7 @@ function renderSky() {
   const reach = ideas.map((_, i) => { let s = 0; for (let j = 0; j < n; j++) if (j !== i && model.sim[i][j] >= 0.07) s += model.sim[i][j]; return s; });
   const maxReach = Math.max(...reach, 1e-6);
   const glow = reach.map(r => Math.sqrt(r / maxReach)); // sqrt lifts mid-connected stars a little
-  sky = { edges, color, glow };
+  sky = { edges, color, glow, springs, k };
 
   const leg = model.clusters.map((c, k) =>
     `<span><i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(c.label.slice(0, 2).join(' · '))}</span>`).join('');
@@ -180,6 +186,7 @@ const BG_STARS = Array.from({ length: 90 }, (_, i) => {
   return { x: r(1), y: r(2), s: 0.4 + r(3) * 1.1, o: 0.15 + r(4) * 0.45 };
 });
 
+let geo = null; // last drawing geometry, to turn a pointer position back into layout coordinates
 function drawSky() {
   const svg = $('svg');
   if (!sky || !svg.clientWidth) return;
@@ -187,6 +194,7 @@ function drawSky() {
   const pad = small ? 30 : 44;
   const top = $('sky').querySelector('.cap').offsetHeight + 16 + pad;
   const bottom = H - $('legend').offsetHeight - 14 - pad;
+  geo = { W, H, pad, top, bottom };
   const P = i => { const p = layout[ideas[i].id];
     const x = pad + (ideas.length > 1 ? p.x : 0.5) * (W - 2 * pad - 44), y = top + (ideas.length > 1 ? p.y : 0.5) * Math.max(40, bottom - top);
     return { x: (x - W / 2) * view.k + W / 2 + view.x, y: (y - H / 2) * view.k + H / 2 + view.y }; };
@@ -375,7 +383,7 @@ function clampView() {
 }
 $('zoomIn').addEventListener('click', () => zoomAt(1.5));
 $('zoomOut').addEventListener('click', () => zoomAt(1 / 1.5));
-$('zoomReset').addEventListener('click', () => { view.k = 1; clampView(); });
+$('zoomReset').addEventListener('click', () => { view.k = 1; clampView(); if (pinned.size) { pinned.clear(); renderSky(); } });
 $('zoomFull').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if ($('sky').requestFullscreen) $('sky').requestFullscreen();
@@ -395,12 +403,37 @@ $('svg').addEventListener('wheel', e => {
   zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
 }, { passive: false });
 
-// Drag to pan; two fingers to pinch-zoom.
+// Drag a star to move it (its links stay attached and its neighbours follow a little);
+// drag the background to pan; two fingers to pinch-zoom.
 const pointers = new Map();
-let dragged = false, pinchDist = 0;
+let dragged = false, pinchDist = 0, starDrag = null, settleFrames = 0;
+
+// Turn a pointer position into layout coordinates (the inverse of P in drawSky).
+function toLayout(clientX, clientY) {
+  const r = $('svg').getBoundingClientRect(), { W, H, pad, top, bottom } = geo;
+  const bx = (clientX - r.left - W / 2 - view.x) / view.k + W / 2, by = (clientY - r.top - H / 2 - view.y) / view.k + H / 2;
+  return { x: (bx - pad) / (W - 2 * pad - 44), y: (by - top) / Math.max(40, bottom - top) };
+}
+// Let the other stars relax around moved ones for a moment, a few layout steps per frame.
+function settle() {
+  if (settleFrames > 0) return void (settleFrames = Math.max(settleFrames, 45));
+  settleFrames = 45;
+  const tick = () => {
+    if (!sky || ideas.length < 2) { settleFrames = 0; return; }
+    const pos = ideas.map(x => layout[x.id]);
+    const fixed = i => pinned.has(ideas[i].id) || (starDrag && starDrag.i === i);
+    for (let s = 0; s < 2; s++) layoutStep(pos, sky.springs, sky.k, 0.006, fixed);
+    drawSky();
+    if (--settleFrames > 0 || starDrag) requestAnimationFrame(tick); else settleFrames = 0;
+  };
+  requestAnimationFrame(tick);
+}
+
 $('svg').addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 1) dragged = false;
+  const g = e.target.closest('.node');
+  starDrag = pointers.size === 1 && g && geo && ideas.length > 1 ? { i: +g.dataset.i, pointerId: e.pointerId } : null;
   if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchDist = Math.hypot(a.x - b.x, a.y - b.y); }
 });
 $('svg').addEventListener('pointermove', e => {
@@ -416,6 +449,18 @@ $('svg').addEventListener('pointermove', e => {
   }
   const dx = now.x - prev.x, dy = now.y - prev.y;
   if (!dragged && Math.hypot(dx, dy) < 3) { pointers.set(e.pointerId, prev); return; }
+  if (starDrag && starDrag.pointerId === e.pointerId) {
+    dragged = true;
+    $('svg').classList.add('dragging');
+    $('tip').style.opacity = 0;
+    if (!$('svg').hasPointerCapture(e.pointerId)) $('svg').setPointerCapture(e.pointerId);
+    const p = toLayout(now.x, now.y), id = ideas[starDrag.i].id;
+    layout[id] = { x: Math.max(-0.05, Math.min(1.05, p.x)), y: Math.max(-0.05, Math.min(1.05, p.y)) };
+    pinned.add(id);
+    drawSky();
+    settle();
+    return;
+  }
   if (view.k === 1 && e.pointerType === 'touch') return; // let the page scroll when not zoomed
   dragged = true;
   $('svg').classList.add('dragging');
@@ -425,6 +470,7 @@ $('svg').addEventListener('pointermove', e => {
 });
 const endPointer = e => {
   pointers.delete(e.pointerId);
+  if (starDrag && starDrag.pointerId === e.pointerId) starDrag = null;
   if (pointers.size < 2) pinchDist = 0;
   if (!pointers.size) $('svg').classList.remove('dragging');
 };
