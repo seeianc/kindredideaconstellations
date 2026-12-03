@@ -1,0 +1,21 @@
+// Paste your Firebase web app settings here (Firebase console > Project settings >
+// Your apps > Web app > SDK setup and configuration > Config).
+// These values are safe to publish: access is controlled by firestore.rules.
+//
+// While apiKey is empty the site runs in DEMO MODE: it shows sample ideas and
+// keeps anything you submit in this browser only.
+export const firebaseConfig = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: '',
+};
+
+// Board settings
+export const SITE = {
+  title: 'Kindred Ideas',
+  intro: 'Share an idea in two or three sentences. The board reads every idea, tags it automatically, and points you to the people thinking along the same lines.',
+  maxIdeas: 500, // newest ideas loaded and compared
+};

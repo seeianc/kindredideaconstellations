@@ -1,0 +1,74 @@
+# Kindred Ideas
+
+A simple idea board. People share an idea in two or three sentences with just their initials, and the site tags each idea automatically, finds the ideas that overlap most, and groups related ideas together. It's a static site that runs on GitHub Pages, with Firebase Firestore storing the ideas. No AI is involved: the matching uses classic text-mining methods that run in the visitor's browser.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `index.html` | The page layout |
+| `styles.css` | Styling (follows the visitor's light or dark mode) |
+| `app.js` | Loads and saves ideas, draws the page and the constellation map |
+| `matcher.js` | The text analysis: auto-tags, similarity and grouping |
+| `config.js` | **Your Firebase settings go here**, plus the board title and intro |
+| `sample-ideas.js` | Example ideas, used only in demo mode |
+| `firestore.rules` | Database security rules to paste into Firebase |
+
+## Try it locally first
+
+The site runs in **demo mode** until you add Firebase settings. Demo mode shows sample ideas and keeps your test submissions in your own browser.
+
+Because the site uses JavaScript modules, open it through a small local server rather than by double-clicking the file:
+
+```bash
+cd kindred-ideas
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
+
+## Set up Firebase (about 10 minutes)
+
+1. Go to <https://console.firebase.google.com>, click **Add project**, and follow the steps. Google Analytics is optional.
+2. In the project, open **Build › Firestore Database** and click **Create database**. Choose a location near your users and start in **production mode**.
+3. Open the **Rules** tab, replace everything with the contents of `firestore.rules`, and click **Publish**.
+4. Go to **Project settings** (the gear icon) › **Your apps**, click the web icon `</>`, and register an app. You don't need Firebase Hosting.
+5. Copy the values from the `firebaseConfig` block Firebase shows you into `config.js`.
+
+The `apiKey` in `config.js` is meant to be public. It only identifies your project. What people can actually do is controlled by the rules from step 3.
+
+## Publish on GitHub Pages
+
+1. Create a new repository on GitHub and upload all the files in this folder, including `config.js` with your settings.
+2. In the repository, open **Settings › Pages**. Under **Build and deployment**, set Source to **Deploy from a branch**, choose `main` and `/ (root)`, and save.
+3. After a minute, your site will be at `https://<your-username>.github.io/<repo-name>/`.
+4. In Firebase, open **Authentication › Settings › Authorized domains** and add `<your-username>.github.io`. This step is optional, since Firestore doesn't require sign-in, but it's good practice if you add sign-in later.
+
+## Moderation and privacy
+
+- Visitors can add ideas, but nobody can edit or delete them from the website. To remove an idea, open **Firestore Database › Data › ideas** in the Firebase console and delete the document.
+- The rules accept only initials (1 to 4 capital letters) and the idea (20 to 600 characters). Anything else is rejected, so the board stores no names or contact details.
+- Ideas are public to anyone with the link. People who want to follow up on a match can do it in person or through whatever channel your group already uses.
+- For protection against spam bots, Firebase **App Check** with reCAPTCHA can be added later.
+
+## How the matching works
+
+All of this happens in `matcher.js`:
+
+1. **Cleaning.** Text is lowercased, and common words ("the", "would", "help") are dropped. Related words are merged using a small synonym list ("kids" and "children" become *child*, "coding" and "programming" become *code*). Word endings are trimmed with a light stemmer, so "teaching", "teaches" and "teach" count as one word.
+2. **Features.** Each idea becomes a set of single words plus two-word phrases. Phrases count for less, because on short texts they spread the weight too thin.
+3. **TF-IDF weighting.** A word scores high when it's prominent in one idea but rare across the whole board. Common words don't help tell ideas apart.
+4. **Auto-tags.** Each idea's three highest-weighted words become its tags. Words that appear in over half the board are skipped once there are six or more ideas.
+5. **Similarity.** Two ideas are compared with **cosine similarity** of their TF-IDF vectors. The page labels scores as *Strong* (0.25 and up), *Good* (0.12 and up) or *Some* (0.05 and up). Short texts share few words, so these numbers run lower than you might expect.
+6. **Groups.** **Average-linkage hierarchical clustering** repeatedly merges the two groups whose ideas are most similar on average, and stops when no pair averages 0.09 or more. Each group is named by the words its members share most.
+7. **Constellation map.** Every idea is drawn as a star. Each idea is linked to its three most similar ideas, with thicker lines for stronger overlap, and stars take their group's colour. The layout uses the **Fruchterman–Reingold force-directed algorithm**: all stars push apart, while linked stars and members of the same group pull together, so related ideas settle near each other.
+
+### Tuning
+
+- **Synonyms:** add entries to `SYNONYMS` in `matcher.js` for your audience's vocabulary. For example, map `stem`, `steam` and `science` to one word if you want them treated as the same.
+- **Stopwords:** add words to `STOPWORDS` if they show up as tags without being meaningful.
+- **Grouping:** raise `clusterThreshold` (default `0.09`) in `buildModel` for tighter groups, or lower it for broader ones.
+- **Size:** the page compares the newest 500 ideas (`maxIdeas` in `config.js`). Grouping 300 ideas takes about 0.2 seconds in the browser. Past roughly 1,000 ideas, it would be better to compute groups on a schedule, for example with a GitHub Action running Python and scikit-learn.
+
+## Limitations
+
+TF-IDF matches on shared words, not shared meaning. Two people describing the same idea in completely different words may not match unless the synonym list connects their wording. Encouraging people to name who the idea is for and what it involves gives the matcher more to work with.

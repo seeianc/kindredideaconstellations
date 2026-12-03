@@ -1,0 +1,370 @@
+import { firebaseConfig, SITE } from './config.js';
+import { buildModel, strength } from './matcher.js';
+import { SAMPLE_IDEAS } from './sample-ideas.js';
+
+const FIREBASE_VERSION = '10.12.2';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const GROUP_COLORS = ['#2f5bff', '#e8590c', '#0ca678', '#ae3ec9', '#f03e3e', '#1098ad', '#d6336c', '#5c940d'];
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+let ideas = [];          // [{id, initials, text, at}]
+let model = buildModel([]);
+let myIds = new Set(store.get('kindred.mine', []));
+let openSimilar = new Set();
+let addIdea = null;      // set once the data source is ready
+let lastSubmit = 0;
+
+document.title = SITE.title;
+$('siteTitle').textContent = SITE.title;
+$('siteIntro').textContent = SITE.intro;
+
+// ---------- data source ----------
+
+async function startFirebase() {
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
+    const { initializeApp } = await import(`${base}/firebase-app.js`);
+    const fs = await import(`${base}/firebase-firestore.js`);
+    const app = initializeApp(firebaseConfig);
+    const db = fs.getFirestore(app);
+    const col = fs.collection(db, 'ideas');
+    const q = fs.query(col, fs.orderBy('createdAt', 'desc'), fs.limit(SITE.maxIdeas || 500));
+    fs.onSnapshot(q, snap => {
+      ideas = snap.docs.map(d => {
+        const x = d.data();
+        return {
+          id: d.id,
+          initials: String(x.initials || '?'),
+          text: String(x.text || ''),
+          at: x.createdAt?.toMillis ? x.createdAt.toMillis() : Date.now(),
+        };
+      });
+      setStatus(`${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'} on the board`);
+      refresh();
+    }, err => {
+      console.error(err);
+      setStatus('The board could not be loaded. Check the Firebase settings in config.js and the Firestore rules.');
+    });
+    addIdea = async data => {
+      const doc = { initials: data.initials, text: data.text, createdAt: fs.serverTimestamp() };
+      const ref = await fs.addDoc(col, doc);
+      return ref.id;
+    };
+  } catch (e) {
+    console.error(e);
+    setStatus('Could not reach Firebase. Check your connection and the settings in config.js.');
+  }
+}
+
+function startDemo() {
+  const local = store.get('kindred.demo', []);
+  const base = Date.now() - 86400000 * 3;
+  ideas = [
+    ...local,
+    ...SAMPLE_IDEAS.map((s, i) => ({ id: 'sample-' + i, initials: s.initials, text: s.text, at: base - i * 3600000, sample: true })),
+  ];
+  const st = $('status');
+  st.textContent = 'Demo mode: sample ideas shown, and anything you add stays in this browser. Add your Firebase settings to config.js to go live.';
+  st.classList.add('demo');
+  addIdea = async data => {
+    const idea = { id: 'local-' + Date.now(), initials: data.initials, text: data.text, at: Date.now() };
+    const saved = store.get('kindred.demo', []);
+    saved.unshift(idea);
+    store.set('kindred.demo', saved);
+    ideas.unshift(idea);
+    refresh();
+    return idea.id;
+  };
+  refresh();
+}
+
+function setStatus(t) { $('status').textContent = t; }
+
+// ---------- rendering ----------
+function refresh() {
+  model = buildModel(ideas);
+  renderYours();
+  renderGroups();
+  renderIdeas();
+  renderSky();
+}
+
+// ---------- constellation map ----------
+// Stars are ideas. A force-directed layout pulls similar ideas together
+// (springs weighted by cosine similarity) and pushes all stars apart.
+let layout = {};   // idea id -> {x, y} in 0..1, kept between renders so stars don't jump
+let sky = null;    // {edges, color} for drawing
+
+function renderSky() {
+  const n = ideas.length;
+  const color = new Array(n).fill('#8d96c4');
+  model.clusters.forEach((c, k) => c.members.forEach(i => { color[i] = GROUP_COLORS[k % GROUP_COLORS.length]; }));
+
+  // Each idea links to its 3 closest neighbours above a minimum similarity.
+  const seen = new Set(), edges = [];
+  for (let i = 0; i < n; i++) {
+    model.similarTo(i, { limit: 3, min: 0.07 }).forEach(m => {
+      const key = Math.min(i, m.index) + '|' + Math.max(i, m.index);
+      if (!seen.has(key)) { seen.add(key); edges.push({ a: i, b: m.index, s: m.score }); }
+    });
+  }
+
+  // Fruchterman-Reingold layout: every pair of stars repels, linked stars attract
+  // in proportion to their similarity, and members of the same group attract a little.
+  const groupOf = new Array(n).fill(-1);
+  model.clusters.forEach((c, k) => c.members.forEach(i => { groupOf[i] = k; }));
+  const springs = edges.map(e => ({ a: e.a, b: e.b, w: 1 + e.s * 8 }));
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+    if (groupOf[a] >= 0 && groupOf[a] === groupOf[b]) springs.push({ a, b, w: 1.5 });
+  }
+  const pos = ideas.map((x, i) => layout[x.id] ? { ...layout[x.id] }
+    : { x: 0.5 + 0.35 * Math.cos(i * 2.39996) * Math.sqrt((i + 1) / (n + 1)), y: 0.5 + 0.35 * Math.sin(i * 2.39996) * Math.sqrt((i + 1) / (n + 1)) });
+  const k = 0.55 * Math.sqrt(1 / Math.max(n, 1));
+  const ITER = 400;
+  for (let it = 0; it < ITER; it++) {
+    const f = pos.map(() => ({ x: 0, y: 0 }));
+    for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+      let dx = pos[a].x - pos[b].x, dy = pos[a].y - pos[b].y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, r = (k * k) / d;
+      dx /= d; dy /= d;
+      f[a].x += dx * r; f[a].y += dy * r; f[b].x -= dx * r; f[b].y -= dy * r;
+    }
+    for (const sp of springs) {
+      let dx = pos[sp.b].x - pos[sp.a].x, dy = pos[sp.b].y - pos[sp.a].y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1e-3, att = (d * d / k) * sp.w * 0.5;
+      dx /= d; dy /= d;
+      f[sp.a].x += dx * att; f[sp.a].y += dy * att; f[sp.b].x -= dx * att; f[sp.b].y -= dy * att;
+    }
+    const temp = 0.08 * (1 - it / ITER) + 0.002;
+    pos.forEach((p, i) => {
+      f[i].x += (0.5 - p.x) * 2.2 * k; f[i].y += (0.5 - p.y) * 2.2 * k; // gravity keeps separate groups in view
+      const m = Math.hypot(f[i].x, f[i].y) || 1, step = Math.min(m, temp);
+      p.x += (f[i].x / m) * step; p.y += (f[i].y / m) * step;
+    });
+  }
+  // Stretch the result to fill the drawing area evenly.
+  if (n > 1) {
+    const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    pos.forEach(p => { p.x = (p.x - x0) / ((x1 - x0) || 1); p.y = (p.y - y0) / ((y1 - y0) || 1); });
+  }
+  layout = {};
+  ideas.forEach((x, i) => { layout[x.id] = pos[i]; });
+  sky = { edges, color };
+
+  const leg = model.clusters.slice(0, 6).map((c, k) =>
+    `<span><i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(c.label.slice(0, 2).join(' · '))}</span>`).join('');
+  $('legend').innerHTML = (myIds.size ? '<span><i style="background:#ffd23f"></i>Your ideas</span>' : '') + leg;
+  drawSky();
+}
+
+// Deterministic background stars, so the sky looks the same on every redraw.
+const BG_STARS = Array.from({ length: 90 }, (_, i) => {
+  const r = k => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  return { x: r(1), y: r(2), s: 0.4 + r(3) * 1.1, o: 0.15 + r(4) * 0.45 };
+});
+
+function drawSky() {
+  const svg = $('svg');
+  if (!sky || !svg.clientWidth) return;
+  const W = svg.clientWidth, H = svg.clientHeight, small = W < 520;
+  const pad = small ? 30 : 44;
+  const top = $('sky').querySelector('.cap').offsetHeight + 16 + pad;
+  const bottom = H - $('legend').offsetHeight - 14 - pad;
+  const P = i => { const p = layout[ideas[i].id];
+    return { x: pad + (ideas.length > 1 ? p.x : 0.5) * (W - 2 * pad), y: top + (ideas.length > 1 ? p.y : 0.5) * Math.max(40, bottom - top) }; };
+  const bg = BG_STARS.map(s => `<circle cx="${(s.x * W).toFixed(1)}" cy="${(s.y * H).toFixed(1)}" r="${s.s}" fill="#fff" opacity="${s.o}"/>`).join('');
+  const lines = sky.edges.map(e => {
+    const a = P(e.a), b = P(e.b);
+    return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${sky.color[e.a] === sky.color[e.b] ? sky.color[e.a] : '#aab3e0'}" stroke-opacity="${(0.25 + e.s * 1.6).toFixed(2)}" stroke-width="${(0.8 + e.s * 9).toFixed(1)}" stroke-linecap="round"/>`;
+  }).join('');
+  const stars = ideas.map((x, i) => {
+    const c = P(i), mine = myIds.has(x.id), r = mine ? 17 : (small ? 12 : 14);
+    const fill = mine ? '#ffd23f' : sky.color[i];
+    return `<g class="node" data-i="${i}" tabindex="0" role="button" aria-label="${esc(x.initials)}: ${esc(snippet(x.text, 80))}">
+      <circle class="halo${mine ? ' me' : ''}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r + 9}" fill="${fill}" opacity=".22"/>
+      <circle class="core" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r}" fill="${fill}"/>
+      <text x="${c.x.toFixed(1)}" y="${(c.y + 4).toFixed(1)}" text-anchor="middle" font-size="${small ? 10 : 11}" font-weight="700" fill="${mine ? '#3a2c00' : '#fff'}" font-family="Familjen Grotesk, sans-serif" pointer-events="none">${esc(x.initials)}</text>
+    </g>`;
+  }).join('');
+  svg.innerHTML = bg + lines + stars;
+}
+
+const snippet = (t, n = 90) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '…' : t);
+const tagChips = (tags, cls = '') => tags.map(t => `<span class="chip ${cls}">${esc(t)}</span>`).join('');
+const dots = level => `<span class="dots" aria-hidden="true">${[1, 2, 3].map(n => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;
+
+function matchCard(m) {
+  const other = ideas[m.index];
+  const s = strength(m.score);
+  return `<div class="match">
+    <div class="head"><span class="name">${esc(other.initials)}${myIds.has(other.id) ? '<span class="mine-badge">You</span>' : ''}</span>
+      <span class="strength">${dots(s.level)} ${s.label}</span></div>
+    <p>${esc(other.text)}</p>
+    ${m.shared.length ? `<div class="chips">${tagChips(m.shared, 'shared')}</div>` : ''}
+  </div>`;
+}
+
+function renderYours() {
+  const mine = ideas.map((x, i) => [x, i]).filter(([x]) => myIds.has(x.id));
+  if (!mine.length) {
+    $('yourMatches').innerHTML = '<p class="empty">Share an idea and the people whose ideas overlap most with yours will show up here, along with the words you have in common.</p>';
+    return;
+  }
+  $('yourMatches').innerHTML = mine.map(([x, i]) => {
+    const list = model.similarTo(i, { limit: 5, exclude: j => myIds.has(ideas[j].id) });
+    return `<div class="forIdea">For your idea “${esc(snippet(x.text, 70))}”</div>` +
+      (list.length ? list.map(matchCard).join('') : '<p class="empty" style="margin-top:8px">No close matches yet. Check back as more people share ideas.</p>');
+  }).join('');
+}
+
+function renderGroups() {
+  if (!model.clusters.length) {
+    $('groups').innerHTML = '<p class="empty">Groups appear once a few related ideas are on the board.</p>';
+    return;
+  }
+  $('groups').innerHTML = model.clusters.map((c, k) => `
+    <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
+      <h3>${esc(c.label.join(' · '))}</h3>
+      <div class="n">${c.members.length} ideas</div>
+      <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+    </article>`).join('');
+}
+
+function renderIdeas() {
+  const q = $('search').value.trim().toLowerCase();
+  const rows = ideas.map((x, i) => [x, i]).filter(([x, i]) =>
+    !q || [x.initials, x.text, model.tags[i].join(' ')].join(' ').toLowerCase().includes(q));
+  $('count').textContent = q ? `${rows.length} of ${ideas.length}` : `${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'}`;
+  if (!rows.length) {
+    $('ideas').innerHTML = `<li class="empty">${q ? 'No ideas match that search.' : 'No ideas yet. Be the first to share one.'}</li>`;
+    return;
+  }
+  $('ideas').innerHTML = rows.map(([x, i]) => {
+    const sim = model.similarTo(i, { limit: 4 });
+    const open = openSimilar.has(x.id);
+    return `<li data-id="${esc(x.id)}">
+      <div class="by"><b style="color:var(--ink)">${esc(x.initials)}</b>${myIds.has(x.id) ? '<span class="mine-badge">You</span>' : ''}${x.sample ? ' · sample' : ''} · ${new Date(x.at).toLocaleDateString()}</div>
+      <p>${esc(x.text)}</p>
+      <div class="row">
+        <div class="chips">${tagChips(model.tags[i])}</div>
+        ${sim.length ? `<button class="ghost" data-sim="${esc(x.id)}" aria-expanded="${open}">${open ? 'Hide' : 'Show'} similar ideas (${sim.length})</button>` : ''}
+      </div>
+      ${open ? `<div class="similar">${sim.map(matchCard).join('')}</div>` : ''}
+    </li>`;
+  }).join('');
+}
+
+const skyRO = new ResizeObserver(() => drawSky());
+skyRO.observe($('svg'));
+
+function showTip(i, x, y) {
+  const tip = $('tip'), box = $('sky').getBoundingClientRect(), idea = ideas[i];
+  tip.textContent = '';
+  const b = document.createElement('b'); b.textContent = idea.initials + (myIds.has(idea.id) ? ' (you)' : ''); tip.append(b);
+  const p = document.createElement('div'); p.textContent = snippet(idea.text, 140); tip.append(p);
+  const t = document.createElement('div'); t.className = 't'; t.textContent = model.tags[i].join(' · '); tip.append(t);
+  let left = x - box.left + 14, top = y - box.top + 14;
+  if (left > box.width - 270) left = x - box.left - 270;
+  if (top > box.height - 120) top = y - box.top - 120;
+  tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px'; tip.style.opacity = 1;
+}
+$('svg').addEventListener('pointermove', e => {
+  const g = e.target.closest('.node');
+  if (g) showTip(+g.dataset.i, e.clientX, e.clientY); else $('tip').style.opacity = 0;
+});
+$('svg').addEventListener('pointerleave', () => { $('tip').style.opacity = 0; });
+$('svg').addEventListener('focusin', e => {
+  const g = e.target.closest('.node'); if (!g) return;
+  const r = g.getBoundingClientRect(); showTip(+g.dataset.i, r.right, r.top);
+});
+$('svg').addEventListener('focusout', () => { $('tip').style.opacity = 0; });
+function jumpTo(i) {
+  const id = ideas[i].id;
+  $('search').value = '';
+  openSimilar.add(id);
+  renderIdeas();
+  const li = document.querySelector(`#ideas > li[data-id="${CSS.escape(id)}"]`);
+  if (li) { li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash'); }
+}
+$('svg').addEventListener('click', e => { const g = e.target.closest('.node'); if (g) jumpTo(+g.dataset.i); });
+$('svg').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const g = e.target.closest('.node'); if (g) { e.preventDefault(); jumpTo(+g.dataset.i); }
+});
+
+$('ideas').addEventListener('click', e => {
+  const b = e.target.closest('[data-sim]');
+  if (!b) return;
+  const id = b.dataset.sim;
+  openSimilar.has(id) ? openSimilar.delete(id) : openSimilar.add(id);
+  renderIdeas();
+});
+$('search').addEventListener('input', renderIdeas);
+
+// ---------- form ----------
+// Letters only, uppercase, at most 4 (e.g. "i.c." -> "IC").
+const cleanInitials = v => v.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4);
+const countSentences = t => t.split(/[.!?]+(?:\s|$)/).filter(s => s.trim().split(/\s+/).length >= 2).length;
+
+let previewTimer = null;
+$('fText').addEventListener('input', () => {
+  const t = $('fText').value;
+  const n = countSentences(t);
+  const sEl = $('sentences');
+  sEl.textContent = `${n} ${n === 1 ? 'sentence' : 'sentences'}${n > 4 ? ' · please keep it to two or three' : ''}`;
+  sEl.className = n > 4 ? 'warn' : '';
+  $('chars').textContent = `${t.length} / 600`;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => {
+    if (t.trim().length < 20) { $('preview').hidden = true; return; }
+    const m = buildModel([...ideas, { text: t }], { clusters: false });
+    const tags = m.tags[m.size - 1];
+    $('preview').hidden = !tags.length;
+    $('previewTags').innerHTML = tagChips(tags);
+  }, 300);
+});
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const initials = cleanInitials($('fInitials').value);
+  const text = $('fText').value.trim().replace(/\s+/g, ' ');
+  const err = msg => { $('formError').textContent = msg; };
+  if (!initials) return err('Please add your initials.');
+  if (text.length < 20) return err('Please describe your idea in at least a full sentence.');
+  if (countSentences(text) > 4) return err('Please keep your idea to two or three sentences.');
+  if (!addIdea) return err('The board is still connecting. Try again in a moment.');
+  if (Date.now() - lastSubmit < 30000) return err('You just shared an idea. Please wait a few seconds before sharing another.');
+  err('');
+  $('submit').disabled = true;
+  $('submit').textContent = 'Sharing…';
+  try {
+    const id = await addIdea({ initials, text });
+    lastSubmit = Date.now();
+    myIds.add(id);
+    store.set('kindred.mine', [...myIds]);
+    store.set('kindred.initials', initials);
+    $('fText').value = '';
+    $('fText').dispatchEvent(new Event('input'));
+    refresh();
+    $('yours').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (ex) {
+    console.error(ex);
+    err('That idea could not be saved. Check your connection and try again.');
+  } finally {
+    $('submit').disabled = false;
+    $('submit').textContent = 'Share idea';
+  }
+});
+
+$('fInitials').value = store.get('kindred.initials', '');
+$('fInitials').addEventListener('input', e => { e.target.value = cleanInitials(e.target.value); });
+
+// ---------- start ----------
+const configured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+if (configured) startFirebase(); else startDemo();

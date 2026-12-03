@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kindred Ideas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1 id="siteTitle">Kindred Ideas</h1>
+    <p class="lede" id="siteIntro"></p>
+    <p class="status" id="status" role="status">Loading the board…</p>
+  </div>
+</header>
+
+<main>
+  <section class="band">
+    <div class="wrap grid">
+      <div class="panel">
+        <h2>Share an idea</h2>
+        <form id="form" autocomplete="off" novalidate>
+          <label for="fInitials">Your initials</label>
+          <input id="fInitials" class="initials" maxlength="4" required autocapitalize="characters" placeholder="e.g. IC">
+
+          <label for="fText">Your idea</label>
+          <textarea id="fText" maxlength="600" required placeholder="Describe it in two or three sentences. What is it, and who is it for?"></textarea>
+          <div class="meta"><span id="sentences">0 sentences</span><span id="chars">0 / 600</span></div>
+          <div class="preview" id="preview" hidden><span>Tags it will get</span><div class="chips" id="previewTags"></div></div>
+
+          <p class="hint">Your initials and idea are visible to everyone who visits this board.</p>
+
+          <p class="error" id="formError" role="alert"></p>
+          <button type="submit" id="submit">Share idea</button>
+        </form>
+      </div>
+
+      <div class="sky" id="sky">
+        <svg id="svg" role="img" aria-label="Constellation map: each star is an idea, and lines join ideas that overlap"></svg>
+        <div class="cap"><b>The constellation</b>Each star is an idea. Lines join ideas that overlap, thicker for stronger overlap, and each colour is an idea group. Tap a star to jump to it.</div>
+        <div class="legend" id="legend"></div>
+        <div class="tip" id="tip" aria-hidden="true"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="yours">
+    <div class="wrap">
+      <h2>Your matches</h2>
+      <div id="yourMatches" class="matchGrid"></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>Idea groups</h2>
+      <p class="sub">Ideas that share enough common ground are grouped together. Each group is named by the words its ideas have in common.</p>
+      <div class="groups" id="groups"></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <h2>All ideas</h2>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search ideas, tags or initials" aria-label="Search ideas">
+        <span class="count" id="count"></span>
+      </div>
+      <ul class="ideas" id="ideas"></ul>
+    </div>
+  </section>
+</main>
+
+<footer class="band foot">
+  <div class="wrap">
+    <details>
+      <summary>How the matching works</summary>
+      <p>No AI is involved. Each idea is cleaned up (common words removed, related words like “kids” and “children” merged, word endings trimmed), then weighted with <strong>TF-IDF</strong>, so words that are distinctive to an idea count more than words everyone uses. The top-weighted words become the idea’s tags. Two ideas match when their weighted word lists point the same way (<strong>cosine similarity</strong>), and groups are formed with <strong>average-linkage hierarchical clustering</strong>. All of it runs in your browser.</p>
+    </details>
+  </div>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

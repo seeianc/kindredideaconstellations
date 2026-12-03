@@ -1,0 +1,249 @@
+// matcher.js
+// Finds overlap between short idea descriptions using classic text-mining methods.
+// No AI or external services: everything runs in the browser.
+//
+//   1. Clean text: lowercase, drop stopwords, merge common synonyms, stem words.
+//   2. Build features: single words plus two-word phrases (bigrams).
+//   3. Weight with TF-IDF: words that are frequent in one idea but rare across
+//      the board count most.
+//   4. Auto-tags: each idea's highest-weighted terms.
+//   5. Similarity: cosine similarity between TF-IDF vectors.
+//   6. Groups: average-linkage hierarchical clustering, labelled by the
+//      top terms of each group's centroid.
+
+const STOPWORDS = new Set(`a about above after again against all also am an and any are aren as at be because been
+before being below between both but by can could did do does doing don down during each even every few for from
+further get gets getting got had has have having he her here hers herself him himself his how i if in into is it its
+itself just let like lot lots make makes making many may me might more most much must my myself need needs new no nor
+not now of off on once one only or other our ours ourselves out over own people really same she should so some such
+than that the their theirs them themselves then there these they thing things think this those through to too under
+until up us use used using very want wants was way ways we well were what when where which while who whom why will
+with would you your yours yourself yourselves idea ideas maybe could would able help helps helping something someone
+everyone anyone kind sort around across within without already still yet else via etc year years time times day days see real close small big build bring turn run give given
+going go goes come take takes put set start started try trying keep good great better best simple easy own
+behind near nearby next first last each part whole sure place places home week weekly month monthly high low empty`
+  .split(/\s+/));
+
+// Words that mean roughly the same thing are merged before stemming.
+const SYNONYMS = {
+  kids: 'child', kid: 'child', children: 'child', youngsters: 'child', youngster: 'child',
+  teens: 'teen', teenagers: 'teen', teenager: 'teen', adolescents: 'teen',
+  seniors: 'senior', elderly: 'senior', elders: 'senior', retirees: 'senior',
+  coding: 'code', programming: 'code', program: 'code', programs: 'code', coder: 'code', coders: 'code', software: 'code',
+  robotics: 'robot', robots: 'robot',
+  ai: 'ai', 'artificial': 'ai', ml: 'ai',
+  gardening: 'garden', gardens: 'garden', gardeners: 'garden', gardener: 'garden', farming: 'farm', farms: 'farm', farmers: 'farm',
+  environmental: 'environment', ecology: 'environment', ecological: 'environment',
+  educators: 'teacher', educator: 'teacher', teachers: 'teacher', instructors: 'teacher',
+  pupils: 'student', learners: 'student', learner: 'student', students: 'student',
+  app: 'app', apps: 'app', application: 'app', applications: 'app',
+  neighbors: 'neighbor', neighbours: 'neighbor', neighbour: 'neighbor', neighborhood: 'neighbor', neighbourhood: 'neighbor',
+  fix: 'repair', fixing: 'repair', repairs: 'repair', repairing: 'repair',
+  technology: 'tech', technologies: 'tech', digital: 'tech', smartphones: 'phone', smartphone: 'phone', phones: 'phone',
+  bike: 'bicycle', bikes: 'bicycle', cycling: 'bicycle',
+  mentors: 'mentor', mentoring: 'mentor', mentorship: 'mentor',
+  jobs: 'career', job: 'career', careers: 'career', workforce: 'career', employment: 'career',
+  energy: 'energy', solar: 'solar', renewable: 'energy', renewables: 'energy',
+  town: 'community', towns: 'community', village: 'community', communities: 'community', local: 'community',
+};
+
+// A light suffix-stripping stemmer (in the spirit of Porter) so that
+// "teaching", "teaches" and "teach" become the same feature.
+function stem(w) {
+  if (w.length <= 3) return w;
+  const rules = [
+    ['ational', 'ate'], ['tional', 'tion'], ['ization', 'ize'], ['isation', 'ize'], ['fulness', 'ful'],
+    ['iveness', 'ive'], ['ousness', 'ous'], ['ments', 'ment'], ['ness', ''], ['ingly', ''], ['edly', ''],
+    ['ings', ''], ['ing', ''], ['ies', 'y'], ['ied', 'y'], ['ed', ''], ['es', ''], ['ly', ''], ['s', ''],
+  ];
+  for (const [suf, rep] of rules) {
+    if (w.endsWith(suf) && w.length - suf.length >= 3) {
+      if (suf === 's' && (w.endsWith('ss') || w.endsWith('us') || w.endsWith('is'))) return w;
+      if (suf === 'es' && !/(ch|sh|x|z|ss)es$/.test(w)) continue;
+      let out = w.slice(0, -suf.length) + rep;
+      if (/(.)\1$/.test(out) && !/(ll|ss|zz)$/.test(out)) out = out.slice(0, -1); // running -> run
+      return out;
+    }
+  }
+  return w;
+}
+
+// Returns a list of sentences, each a list of {key, word} content tokens.
+function analyze(text) {
+  const sentences = String(text || '').toLowerCase().split(/[.!?;\n]+/);
+  return sentences.map(s => {
+    const words = s.replace(/[’']/g, '').match(/[a-z][a-z0-9-]*/g) || [];
+    const out = [];
+    for (let raw of words) {
+      raw = raw.replace(/^-+|-+$/g, '');
+      if (raw.length < 2 || STOPWORDS.has(raw)) continue;
+      const syn = SYNONYMS[raw];
+      const key = syn || stem(raw);
+      if (key.length < 2 || STOPWORDS.has(key)) continue;
+      out.push({ key, word: syn || raw });
+    }
+    return out;
+  }).filter(s => s.length);
+}
+
+// Two-word phrases add precision, but on 2-3 sentence texts too much phrase weight
+// spreads each vector thin, so they count for less than single words.
+let BIGRAM_WEIGHT = 0.35;
+export function setBigramWeight(w) { BIGRAM_WEIGHT = Math.max(0.01, w); }
+
+function termCounts(sentences) {
+  const tf = new Map();
+  const add = (k, w) => tf.set(k, (tf.get(k) || 0) + w);
+  for (const s of sentences) {
+    s.forEach(t => add(t.key, 1));
+    for (let i = 0; i < s.length - 1; i++) {
+      if (s[i].key !== s[i + 1].key) add(s[i].key + ' ' + s[i + 1].key, BIGRAM_WEIGHT);
+    }
+  }
+  return tf;
+}
+
+/**
+ * Analyze every idea on the board.
+ * @param {Array<{id:string,text:string}>} ideas
+ * @returns model with vectors, tags, similarity lookup and clusters
+ */
+export function buildModel(ideas, opts = {}) {
+  const tagCount = opts.tagCount ?? 3;
+  const surface = new Map(); // stem -> {word -> count}, to show readable tags
+  const docs = ideas.map(idea => {
+    const sents = analyze(idea.text);
+    sents.flat().forEach(t => {
+      const m = surface.get(t.key) || new Map();
+      m.set(t.word, (m.get(t.word) || 0) + 1);
+      surface.set(t.key, m);
+    });
+    return termCounts(sents);
+  });
+
+  const N = docs.length;
+  const df = new Map();
+  docs.forEach(tf => tf.forEach((_, k) => df.set(k, (df.get(k) || 0) + 1)));
+  const idf = k => Math.log((1 + N) / (1 + df.get(k))) + 1;
+
+  const vectors = docs.map(tf => {
+    const v = new Map();
+    let norm = 0;
+    tf.forEach((c, k) => {
+      const w = (c > 1 ? 1 + Math.log(c) : c) * idf(k); // sublinear term frequency
+      v.set(k, w);
+      norm += w * w;
+    });
+    norm = Math.sqrt(norm) || 1;
+    v.forEach((w, k) => v.set(k, w / norm));
+    return v;
+  });
+
+  const readable = key => key.split(' ').map(part => {
+    const m = surface.get(part);
+    if (!m) return part;
+    return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  }).join(' ');
+
+  const tagsFor = (vec, n = tagCount) => {
+    // Skip terms that appear on most of the board: they don't distinguish anything.
+    const common = k => N >= 6 && df.get(k) / N > 0.5;
+    const ranked = [...vec.entries()].filter(([k]) => !common(k)).sort((a, b) => b[1] - a[1]);
+    const picked = [];
+    for (const [k] of ranked) {
+      // Avoid repeating a word that's already inside a chosen phrase, and vice versa.
+      const parts = k.split(' ');
+      if (picked.some(p => p === k || p.split(' ').some(x => parts.includes(x)))) continue;
+      picked.push(k);
+      if (picked.length >= n) break;
+    }
+    return picked.map(readable);
+  };
+
+  const tags = vectors.map(v => tagsFor(v));
+
+  const cosine = (a, b) => {
+    let s = 0;
+    const [small, big] = a.size < b.size ? [a, b] : [b, a];
+    small.forEach((w, k) => { const x = big.get(k); if (x) s += w * x; });
+    return s;
+  };
+
+  const sim = vectors.map(() => new Float32Array(N));
+  for (let i = 0; i < N; i++) {
+    sim[i][i] = 1;
+    for (let j = i + 1; j < N; j++) sim[i][j] = sim[j][i] = cosine(vectors[i], vectors[j]);
+  }
+
+  const sharedTerms = (i, j, n = 4) => {
+    const a = vectors[i], b = vectors[j];
+    const both = [];
+    a.forEach((w, k) => { const x = b.get(k); if (x) both.push([k, w * x]); });
+    both.sort((p, q) => q[1] - p[1]);
+    const out = [];
+    for (const [k] of both) {
+      const parts = k.split(' ');
+      if (out.some(p => p.split(' ').some(x => parts.includes(x)))) continue;
+      out.push(k);
+      if (out.length >= n) break;
+    }
+    return out.map(readable);
+  };
+
+  /** Most similar ideas to idea i, skipping ids in `exclude`. */
+  const similarTo = (i, { limit = 6, min = 0.05, exclude = () => false } = {}) => {
+    const res = [];
+    for (let j = 0; j < N; j++) {
+      if (j === i || exclude(j) || sim[i][j] < min) continue;
+      res.push({ index: j, score: sim[i][j], shared: sharedTerms(i, j) });
+    }
+    return res.sort((a, b) => b.score - a.score).slice(0, limit);
+  };
+
+  // Average-linkage agglomerative clustering: repeatedly merge the two groups
+  // whose members are, on average, most similar, until no pair clears the threshold.
+  const clusterThreshold = opts.clusterThreshold ?? 0.09;
+  let groups = ideas.map((_, i) => [i]);
+  while (opts.clusters !== false && groups.length > 1) {
+    let best = -1, bi = -1, bj = -1;
+    for (let a = 0; a < groups.length; a++) {
+      for (let b = a + 1; b < groups.length; b++) {
+        let s = 0;
+        for (const i of groups[a]) for (const j of groups[b]) s += sim[i][j];
+        s /= groups[a].length * groups[b].length;
+        if (s > best) { best = s; bi = a; bj = b; }
+      }
+    }
+    if (best < clusterThreshold) break;
+    groups[bi] = groups[bi].concat(groups[bj]);
+    groups.splice(bj, 1);
+  }
+
+  const clusters = groups
+    .filter(g => g.length >= 2)
+    .map(members => {
+      const centroid = new Map();
+      members.forEach(i => vectors[i].forEach((w, k) => centroid.set(k, (centroid.get(k) || 0) + w / members.length)));
+      // Prefer terms that most members actually share.
+      centroid.forEach((w, k) => {
+        const have = members.filter(i => vectors[i].has(k)).length;
+        centroid.set(k, w * (have / members.length));
+      });
+      let cohesion = 0, pairs = 0;
+      for (let a = 0; a < members.length; a++) for (let b = a + 1; b < members.length; b++) { cohesion += sim[members[a]][members[b]]; pairs++; }
+      return { members, label: tagsFor(centroid, 3), cohesion: pairs ? cohesion / pairs : 0 };
+    })
+    .sort((a, b) => b.members.length - a.members.length || b.cohesion - a.cohesion);
+
+  return { size: N, tags, sim, similarTo, sharedTerms, clusters };
+}
+
+/** Plain-language label for a cosine score. Short texts share few words, so
+ *  TF-IDF cosine scores run low: 0.25+ is already a close match. */
+export function strength(score) {
+  if (score >= 0.25) return { label: 'Strong overlap', level: 3 };
+  if (score >= 0.12) return { label: 'Good overlap', level: 2 };
+  return { label: 'Some overlap', level: 1 };
+}
+
+export const _internal = { analyze, stem };
