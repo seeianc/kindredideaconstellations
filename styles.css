@@ -88,6 +88,17 @@ button:disabled { opacity: .5; cursor: default; }
 .more summary::after { content: ' ▾'; }
 .more[open] summary::after { content: ' ▴'; }
 .more ul { margin-top: 8px; }
+.resp summary { cursor: pointer; list-style: none; }
+.resp summary::-webkit-details-marker { display: none; }
+.resp summary .rs::after { content: ' ▾'; color: var(--blue); font-size: 12px; }
+.resp[open] summary .rs { display: none; }
+.resp[open] summary b::after { content: ' ▴'; color: var(--blue); font-size: 12px; font-weight: 400; }
+.resp .rfull { margin: 4px 0 0; }
+.resp:not(:has(.rfull))[open] summary .rs { display: inline; }
+.resp:not(:has(.rfull))[open] summary .rs::after { content: ''; }
+.linkbtn { background: none; border: 0; padding: 4px 0 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--blue); cursor: pointer; }
+.linkbtn:hover, .person:hover { text-decoration: underline; }
+.person { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
 .fitTag { font-size: 11px; color: var(--mute); border: 1px solid currentColor; border-radius: 99px; padding: 0 6px; margin-left: 4px; white-space: nowrap; opacity: .8; }
 .joinHint { font-size: 12px; color: var(--mute); margin-top: 2px; }
 .joinHint i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }

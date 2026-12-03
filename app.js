@@ -85,6 +85,31 @@ function startDemo() {
   refresh();
 }
 
+// Other possible groups also include themes: a concept that ideas from at least two different
+// people share, where those ideas aren't already together in one group. These are suggestions,
+// so the board stays useful while it is too small for clustering to find more than a few groups.
+const MAX_OTHER = 8;
+function sharedThemes(shown, otherClusters) {
+  const groupOf = new Map();
+  shown.forEach((c, k) => c.members.forEach(i => groupOf.set(i, k)));
+  const byConcept = new Map();
+  ideas.forEach((_, i) => (model.conceptsOf[i] || []).forEach(name => {
+    if (!byConcept.has(name)) byConcept.set(name, []);
+    byConcept.get(name).push(i);
+  }));
+  const themes = [];
+  for (const [name, members] of byConcept) {
+    const people = new Set(members.map(i => ideas[i].initials));
+    if (people.size < 2) continue;
+    const groups = new Set(members.map(i => groupOf.get(i)));
+    if (groups.size === 1 && !groups.has(undefined)) continue; // already one planning group
+    const ungrouped = members.filter(i => !groupOf.has(i)).length;
+    themes.push({ label: [name], members, people: people.size, ungrouped, theme: true });
+  }
+  themes.sort((a, b) => b.people - a.people || b.ungrouped - a.ungrouped || a.label[0].localeCompare(b.label[0]));
+  return themes.slice(0, Math.max(0, MAX_OTHER - otherClusters.length));
+}
+
 function setStatus(t) { $('status').textContent = t; }
 
 // ---------- rendering ----------
@@ -111,6 +136,7 @@ function refresh() {
     c.members.sort((a, b) => c.fit.get(b) - c.fit.get(a));
   });
   model.clusters = shown;
+  model.themes = sharedThemes(shown, model.otherClusters);
   renderYours();
   renderGroups();
   renderIdeas();
@@ -283,11 +309,26 @@ const openGroups = new Set();
 const moreLabel = (open, n, all = false) => open ? 'Show fewer' : `Show all ${n} ${n === 1 ? 'idea' : 'ideas'}`;
 $('groups').addEventListener('toggle', e => {
   const d = e.target;
+  if (d.matches && d.matches('details.resp')) { if (d.open) openResp.add(d.dataset.resp); else openResp.delete(d.dataset.resp); return; }
   if (!d.matches || !d.matches('details.more')) return;
   if (d.open) openGroups.add(d.dataset.key); else openGroups.delete(d.dataset.key);
-  const n = d.dataset.key === 'rest' ? d.querySelectorAll('li').length : d.closest('article').querySelectorAll('li').length;
+  const n = d.dataset.key === 'rest' ? d.querySelectorAll(':scope > ul > li').length : d.closest('article').querySelectorAll('.resp').length;
   d.querySelector('summary').textContent = moreLabel(d.open, n);
 }, true);
+
+// A response in a group: the start of it, which expands to the full text with a link to the
+// response in the list below (where its similar ideas open).
+const openResp = new Set();
+function respItem(i, extra = '') {
+  const x = ideas[i], full = snippet(x.text) !== x.text;
+  return `<li><details class="resp" data-resp="${esc(x.id)}"${openResp.has(x.id) ? ' open' : ''}>
+    <summary><b>${esc(x.initials)}:</b> <span class="rs">${esc(snippet(x.text))}</span>${extra}</summary>
+    ${full ? `<p class="rfull">${esc(x.text)}</p>` : ''}
+    <button type="button" class="linkbtn" data-jump="${i}">Go to this response ↓</button>
+  </details></li>`;
+}
+const personLink = (i, color) =>
+  `<button type="button" class="person" data-jump="${i}" title="${esc(snippet(ideas[i].text, 120))}"><i style="background:${color}"></i>${esc(ideas[i].initials)}</button>`;
 
 function renderGroups() {
   if (!model.clusters.length) {
@@ -296,7 +337,7 @@ function renderGroups() {
   }
   const cards = model.clusters.map((c, k) => {
     const shared = sharedConcepts(c.members), key = c.label.join('|');
-    const li = i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}${c.core.has(i) ? '' : ' <span class="fitTag">close match</span>'}</li>`;
+    const li = i => respItem(i, c.core.has(i) ? '' : ' <span class="fitTag">close match</span>');
     return `
     <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
       <h3>${esc(c.label.join(' · '))}</h3>
@@ -318,25 +359,26 @@ function renderGroups() {
     <article class="group" style="border-top-color:#8d96c4">
       <h3>Not in a group yet</h3>
       <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'} with no close match to a group yet</div>
-      <div class="og-people">${rest.map(i => `<span title="${esc(snippet(ideas[i].text, 120))}"><i style="background:#8d96c4"></i>${esc(ideas[i].initials)}</span>`).join('')}</div>
+      <div class="og-people">${rest.map(i => personLink(i, '#8d96c4')).join('')}</div>
       <details class="more" data-key="rest"${openGroups.has('rest') ? ' open' : ''}>
         <summary>${moreLabel(openGroups.has('rest'), rest.length, true)}</summary>
-        <ul>${rest.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+        <ul>${rest.map(i => respItem(i)).join('')}</ul>
       </details>
     </article>` : '';
   // Smaller clusters that didn't make the main groups: listed briefly as other possible sessions.
   const groupOf = new Map();
   model.clusters.forEach((c, k) => c.members.forEach(i => groupOf.set(i, k)));
-  const others = model.otherClusters.length ? `
+  const otherList = [...model.otherClusters, ...model.themes];
+  const others = otherList.length ? `
     <section class="otherGroups">
       <h3>Other possible groups</h3>
-      <p class="sub">Smaller clusters that could plan a session of their own. The dot shows which group above each person is in now.</p>
-      <ul>${model.otherClusters.map(c => {
-        const shared = sharedConcepts(c.members).slice(0, 3);
-        return `<li><div class="og-head"><b>${esc(c.label.slice(0, 3).join(' · '))}</b> <span class="og-n">${c.members.length} ideas</span></div>
+      <p class="sub">Smaller clusters and shared themes that could plan a session of their own. The dot shows which group above each person is in now; tap initials to read their response.</p>
+      <ul>${otherList.map(c => {
+        const shared = c.theme ? [] : sharedConcepts(c.members).slice(0, 3);
+        return `<li><div class="og-head"><b>${esc(c.label.slice(0, 3).join(' · '))}</b> <span class="og-n">${c.theme ? `theme · ${c.people} people` : `${c.members.length} ideas`}</span></div>
           ${shared.length ? `<div class="chips">${shared.map(([name, n]) => `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div>` : ''}
           <div class="og-people">${c.members.map(i => { const k = groupOf.get(i);
-            return `<span title="${esc(snippet(ideas[i].text, 120))}"><i style="background:${k === undefined ? '#8d96c4' : GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(ideas[i].initials)}</span>`; }).join('')}</div></li>`;
+            return personLink(i, k === undefined ? '#8d96c4' : GROUP_COLORS[k % GROUP_COLORS.length]); }).join('')}</div></li>`;
       }).join('')}</ul>
     </section>` : '';
   $('groups').innerHTML = cards + restCard + others;
@@ -535,6 +577,10 @@ $('ideas').addEventListener('click', e => {
   renderIdeas();
 });
 $('search').addEventListener('input', renderIdeas);
+$('groups').addEventListener('click', e => {
+  const b = e.target.closest('[data-jump]');
+  if (b) jumpTo(+b.dataset.jump);
+});
 
 // ---------- form ----------
 // Letters only, uppercase, at most 4 (e.g. "j.s." -> "JS").
