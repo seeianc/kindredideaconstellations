@@ -46,6 +46,10 @@ The `apiKey` in `config.js` is meant to be public. It only identifies your proje
 3. After a minute, your site will be at `https://<your-username>.github.io/<repo-name>/`.
 4. In Firebase, open **Authentication › Settings › Authorized domains** and add `<your-username>.github.io`. This step is optional, since Firestore doesn't require sign-in, but it's good practice if you add sign-in later.
 
+## Publishing updates
+
+GitHub Pages lets browsers reuse files for up to 10 minutes. To make sure visitors get new versions, `index.html` loads every file with a `?v=` stamp. **Before committing a change, run `sh tools/stamp-version.sh`** to update the stamps. If you still see an old version, do a hard refresh (⌘ + Shift + R on Mac, Ctrl + Shift + R on Windows).
+
 ## Moderation and privacy
 
 - Visitors can add ideas, but nobody can edit or delete them from the website. To remove an idea, open **Firestore Database › Data › ideas** in the Firebase console and delete the document.

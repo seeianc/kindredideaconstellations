@@ -6,7 +6,7 @@
 <title>Kindred Ideas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261203122440">
 </head>
 <body>
 <header class="band top">
@@ -90,6 +90,16 @@
   </div>
 </footer>
 
-<script type="module" src="app.js"></script>
+<!-- The ?v= stamps make browsers fetch fresh files after each update (run tools/stamp-version.sh before publishing). -->
+<script type="importmap">
+{ "imports": {
+  "./config.js": "./config.js?v=20261203122440",
+  "./matcher.js": "./matcher.js?v=20261203122440",
+  "./concepts.js": "./concepts.js?v=20261203122440",
+  "./real-words.js": "./real-words.js?v=20261203122440",
+  "./sample-ideas.js": "./sample-ideas.js?v=20261203122440"
+} }
+</script>
+<script type="module" src="app.js?v=20261203122440"></script>
 </body>
 </html>

@@ -276,12 +276,17 @@ function sharedConcepts(members) {
   return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
 }
 
-let restOpen = false; // whether "Not in a group yet" is expanded; kept when the board updates
+// Group cards show their closest few ideas; "Show all" expands the rest. Which cards are open
+// is remembered (by group name) when the board updates.
+const GROUP_PREVIEW = 5;
+const openGroups = new Set();
+const moreLabel = (open, n, all = false) => open ? 'Show fewer' : `Show all ${n} ${n === 1 ? 'idea' : 'ideas'}`;
 $('groups').addEventListener('toggle', e => {
-  if (e.target.id !== 'restMore') return;
-  restOpen = e.target.open;
-  const n = e.target.querySelectorAll('li').length;
-  e.target.querySelector('summary').textContent = `${restOpen ? 'Hide' : 'Show'} all ${n} ${n === 1 ? 'idea' : 'ideas'}`;
+  const d = e.target;
+  if (!d.matches || !d.matches('details.more')) return;
+  if (d.open) openGroups.add(d.dataset.key); else openGroups.delete(d.dataset.key);
+  const n = d.dataset.key === 'rest' ? d.querySelectorAll('li').length : d.closest('article').querySelectorAll('li').length;
+  d.querySelector('summary').textContent = moreLabel(d.open, n);
 }, true);
 
 function renderGroups() {
@@ -290,14 +295,19 @@ function renderGroups() {
     return;
   }
   const cards = model.clusters.map((c, k) => {
-    const shared = sharedConcepts(c.members);
+    const shared = sharedConcepts(c.members), key = c.label.join('|');
+    const li = i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}${c.core.has(i) ? '' : ' <span class="fitTag">close match</span>'}</li>`;
     return `
     <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
       <h3>${esc(c.label.join(' · '))}</h3>
       <div class="n">${c.members.length} ideas${c.members.length > c.core.size ? ` · ${c.core.size} core, ${c.members.length - c.core.size} close ${c.members.length - c.core.size === 1 ? 'match' : 'matches'}` : ''} · closest fit first</div>
       ${shared.length ? `<div class="concepts"><span>Shared CS concepts</span><div class="chips">${shared.map(([name, n]) =>
         `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div></div>` : ''}
-      <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}${c.core.has(i) ? '' : ' <span class="fitTag">close match</span>'}</li>`).join('')}</ul>
+      <ul>${c.members.slice(0, GROUP_PREVIEW).map(li).join('')}</ul>
+      ${c.members.length > GROUP_PREVIEW ? `<details class="more" data-key="${esc(key)}"${openGroups.has(key) ? ' open' : ''}>
+        <summary>${moreLabel(openGroups.has(key), c.members.length)}</summary>
+        <ul>${c.members.slice(GROUP_PREVIEW).map(li).join('')}</ul>
+      </details>` : ''}
     </article>`;
   }).join('');
 
@@ -309,8 +319,8 @@ function renderGroups() {
       <h3>Not in a group yet</h3>
       <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'} with no close match to a group yet</div>
       <div class="og-people">${rest.map(i => `<span title="${esc(snippet(ideas[i].text, 120))}"><i style="background:#8d96c4"></i>${esc(ideas[i].initials)}</span>`).join('')}</div>
-      <details class="restMore" id="restMore"${restOpen ? ' open' : ''}>
-        <summary>${restOpen ? 'Hide' : 'Show'} all ${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'}</summary>
+      <details class="more" data-key="rest"${openGroups.has('rest') ? ' open' : ''}>
+        <summary>${moreLabel(openGroups.has('rest'), rest.length, true)}</summary>
         <ul>${rest.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
       </details>
     </article>` : '';
