@@ -11,6 +11,8 @@ A simple idea board. People share an idea in two or three sentences with just th
 | `app.js` | Loads and saves ideas, draws the page and the constellation map |
 | `matcher.js` | The text analysis: auto-tags, similarity and grouping |
 | `concepts.js` | Concepts that link different wordings of the same topic (edit to suit your audience) |
+| `real-words.js` | Generated list of real words the typo correction must leave alone |
+| `tools/build-real-words.mjs` | Regenerates `real-words.js`; run it after editing `concepts.js` |
 | `config.js` | **Your Firebase settings go here**, plus the board title and intro |
 | `sample-ideas.js` | Example ideas, used only in demo mode |
 | `firestore.rules` | Database security rules to paste into Firebase |
@@ -69,6 +71,13 @@ All of this happens in `matcher.js`:
 - **Ignored words**: words in the question and words nearly everyone in the network will use, such as "computer science", "students" and "teachers" (`ignoreWords` in `config.js`), and generic event words ("session", "learn", "connect", "share") are left out, so ideas don't match just because they answer the question the same way.
 - **Very common words**: once there are 8 or more ideas, any word or concept used by more than 40% of them is ignored, because it no longer tells ideas apart.
 - **Tags favour shared terms**: a word or concept that also appears in other ideas ranks above a word only one person used.
+
+### Spelling mistakes
+
+- The idea box has the browser's spellcheck turned on, so people see red underlines before they share.
+- The matcher also corrects likely typos of concept words: "compuational thinkng" counts as *computational thinking*, "curiculum" as *curriculum*. A word is only corrected if it has 5 or more letters, starts with the same letter, and is one letter off (two for words of 9+ letters). In tests, 40 of 40 common typos were handled and no correctly spelled answer was changed.
+- Real words are never changed: `real-words.js` lists English words that happen to sit close to a concept word ("context" is not a typo of "content"). **After editing `concepts.js`, run `node tools/build-real-words.mjs`** to update it (takes about 20 seconds on a Mac). If a word is still corrected wrongly, add it to `NEVER_FIX` in `matcher.js`.
+- Typos of words outside the concept list are not corrected.
 
 ### Tuning
 

@@ -121,8 +121,82 @@ export const CONCEPT_PREFIX = '#';
 
 // Returns {sentences, concepts}: sentences are lists of {key, word} content tokens,
 // concepts the names of the concepts the text touches.
-function analyze(text) {
-  let lower = String(text || '').toLowerCase().replace(/[’']/g, '').replace(/\bmicro\s*:\s*bit/g, 'microbit');
+// ---------- typo tolerance ----------
+// A misspelled word ("compuational", "curiculum") would otherwise match nothing. Unknown words
+// are corrected to a close word in the concept vocabulary (concepts.js). To avoid changing real
+// words, a word is left alone when it is short, used by two or more people, or listed in
+// real-words.js: real English words that happen to be close to a concept word ("context" is not
+// a typo of "content"). After editing concepts.js, regenerate that list with
+//   node tools/build-real-words.mjs
+// Add a word to NEVER_FIX if it is still being "corrected" wrongly.
+import { REAL_WORDS } from './real-words.js';
+const NEVER_FIX = new Set([]);
+const normalize = text => String(text || '').toLowerCase().replace(/[’']/g, '').replace(/\bmicro\s*:\s*bit/g, 'microbit');
+const wordsIn = text => normalize(text).match(/[a-z][a-z0-9-]*/g) || [];
+
+const CONCEPT_WORDS = new Set();
+for (const words of Object.values(CONCEPTS)) for (const w of words) {
+  w.toLowerCase().split(/\s+/).forEach(x => { if (x.length >= 5 && !STOPWORDS.has(x)) CONCEPT_WORDS.add(x); });
+}
+const CONCEPT_STEMS = new Set([...CONCEPT_WORDS].map(stem));
+const BY_LETTER = new Map();
+CONCEPT_WORDS.forEach(c => { const l = BY_LETTER.get(c[0]) || []; l.push(c); BY_LETTER.set(c[0], l); });
+
+// Edit distance with adjacent swaps ("thinkign"), giving up once it passes max.
+function editDistance(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev2 = null, prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur.push(v);
+      if (v < best) best = v;
+    }
+    if (best > max) return max + 1;
+    prev2 = prev; prev = cur;
+  }
+  return prev[b.length];
+}
+// One slip allowed in words of 5-8 letters, two in longer words. The first letter must match.
+const allowed = w => (w.length >= 9 ? 2 : 1);
+
+// The concept word a misspelling most likely means, ignoring the real-word list.
+const fixCache = new Map();
+function conceptFix(w) {
+  if (fixCache.has(w)) return fixCache.get(w);
+  let best = null;
+  if (w.length >= 5 && !w.includes('-') && !STOPWORDS.has(w) && !CONCEPT_WORDS.has(w) && !CONCEPT_STEMS.has(stem(w))) {
+    let bestD = allowed(w) + 1;
+    for (const c of BY_LETTER.get(w[0]) || []) {
+      const limit = Math.min(allowed(w), allowed(c)), d = editDistance(w, c, limit);
+      if (d <= limit && d < bestD) { best = c; bestD = d; }
+    }
+    if (best && stem(best) === stem(w)) best = null;
+  }
+  fixCache.set(w, best);
+  return best;
+}
+
+// Builds a word -> correction map for a set of texts.
+function buildFixes(texts) {
+  const docFreq = new Map();
+  texts.forEach(t => new Set(wordsIn(t)).forEach(w => docFreq.set(w, (docFreq.get(w) || 0) + 1)));
+  const fixes = new Map();
+  for (const [w, n] of docFreq) {
+    if (n >= 2 || REAL_WORDS.has(w) || NEVER_FIX.has(w) || IGNORE.has(w)) continue;
+    const fix = conceptFix(w);
+    if (fix) fixes.set(w, fix);
+  }
+  return fixes;
+}
+export function spellingFixes(texts) { return buildFixes(texts); }
+
+function analyze(text, fixes = null) {
+  let lower = normalize(text);
+  if (fixes && fixes.size) lower = lower.replace(/[a-z][a-z0-9-]*/g, w => fixes.get(w) || w);
   for (const [re, joined] of PHRASES) lower = lower.replace(re, joined);
   const concepts = new Set();
   const sentences = lower.split(/[.!?;\n]+/).map(s => {
@@ -171,8 +245,9 @@ export function buildModel(ideas, opts = {}) {
   const tagCount = opts.tagCount ?? 3;
   const surface = new Map(); // stem -> {word -> count}, to show readable tags
   const conceptsOf = [];
+  const fixes = buildFixes(ideas.map(x => x.text));
   const docs = ideas.map(idea => {
-    const sents = analyze(idea.text);
+    const sents = analyze(idea.text, fixes);
     conceptsOf.push(sents.concepts);
     sents.sentences.flat().forEach(t => {
       const m = surface.get(t.key) || new Map();
@@ -316,4 +391,4 @@ export function strength(score) {
   return { label: 'Some overlap', level: 1 };
 }
 
-export const _internal = { analyze, stem };
+export const _internal = { analyze, stem, conceptFix };

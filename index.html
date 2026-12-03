@@ -25,10 +25,10 @@
         <h2>Share an idea</h2>
         <form id="form" autocomplete="off" novalidate>
           <label for="fInitials">Your initials</label>
-          <input id="fInitials" class="initials" maxlength="4" required autocapitalize="characters" placeholder="e.g. JS">
+          <input id="fInitials" class="initials" maxlength="4" required autocapitalize="characters" spellcheck="false" autocorrect="off" placeholder="e.g. JS">
 
           <label for="fText">Your idea</label>
-          <textarea id="fText" maxlength="600" required placeholder="In two or three sentences: what do you want to get out of this convening, and what would you do with 60 minutes?"></textarea>
+          <textarea id="fText" maxlength="600" required spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="In two or three sentences: what do you want to get out of this convening, and what would you do with 60 minutes?"></textarea>
           <div class="meta"><span id="sentences">0 sentences</span><span id="chars">0 / 600</span></div>
           <div class="preview" id="preview" hidden><span>Tags it will get</span><div class="chips" id="previewTags"></div></div>
 
