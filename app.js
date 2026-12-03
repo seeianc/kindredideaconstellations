@@ -90,9 +90,8 @@ function setStatus(t) { $('status').textContent = t; }
 // ---------- rendering ----------
 function refresh() {
   model = buildModel(ideas);
-  // Keep the largest groups (clusters come sorted by size); fold the rest into "Other ideas".
+  // Keep the largest groups (clusters come sorted by size); the rest are listed under "Not in a group yet".
   const maxGroups = SITE.maxGroups ?? 8;
-  model.otherGrouped = model.clusters.slice(maxGroups).flatMap(c => c.members);
   model.clusters = model.clusters.slice(0, maxGroups);
   renderYours();
   renderGroups();
@@ -238,22 +237,55 @@ function renderYours() {
   }).join('');
 }
 
+// Concepts shared by at least two members: what a planning group could build its session around.
+function sharedConcepts(members) {
+  const count = new Map();
+  members.forEach(i => (model.conceptsOf[i] || []).forEach(c => count.set(c, (count.get(c) || 0) + 1)));
+  return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
+}
+
+// The shown group an idea overlaps with most on average, or -1 if none overlaps enough.
+function closestGroup(i) {
+  let best = -1, bestScore = 0.04;
+  model.clusters.forEach((c, k) => {
+    const s = c.members.reduce((t, j) => t + model.sim[i][j], 0) / c.members.length;
+    if (s > bestScore) { best = k; bestScore = s; }
+  });
+  return best;
+}
+
 function renderGroups() {
   if (!model.clusters.length) {
     $('groups').innerHTML = '<p class="empty">Groups appear once a few related ideas are on the board.</p>';
     return;
   }
-  $('groups').innerHTML = model.clusters.map((c, k) => `
+  const groupName = k => model.clusters[k].label.slice(0, 2).join(' · ');
+  const cards = model.clusters.map((c, k) => {
+    const shared = sharedConcepts(c.members);
+    return `
     <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
       <h3>${esc(c.label.join(' · '))}</h3>
       <div class="n">${c.members.length} ideas</div>
+      ${shared.length ? `<div class="concepts"><span>Shared CS concepts</span><div class="chips">${shared.map(([name, n]) =>
+        `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div></div>` : ''}
       <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
-    </article>`).join('') + (model.otherGrouped.length ? `
+    </article>`;
+  }).join('');
+
+  // Everyone else: ideas in smaller groups or none, each pointed to the closest group to join.
+  const inShown = new Set(model.clusters.flatMap(c => c.members));
+  const rest = ideas.map((_, i) => i).filter(i => !inShown.has(i));
+  const restCard = rest.length ? `
     <article class="group" style="border-top-color:#8d96c4">
-      <h3>Other ideas</h3>
-      <div class="n">${model.otherGrouped.length} ideas in smaller groups</div>
-      <ul>${model.otherGrouped.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
-    </article>` : '');
+      <h3>Not in a group yet</h3>
+      <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'}, with the closest group to join</div>
+      <ul>${rest.map(i => {
+        const k = closestGroup(i);
+        return `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}
+          <div class="joinHint">${k >= 0 ? `<i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>Closest: ${esc(groupName(k))}` : 'No clear match yet'}</div></li>`;
+      }).join('')}</ul>
+    </article>` : '';
+  $('groups').innerHTML = cards + restCard;
 }
 
 function renderIdeas() {

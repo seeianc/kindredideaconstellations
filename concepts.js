@@ -18,7 +18,7 @@ export const CONCEPTS = {
   'computational thinking': ['computational thinking', 'ct', 'computational', 'abstraction', 'decomposition', 'pattern recognition', 'algorithmic thinking', 'algorithms', 'algorithm', 'logic', 'sequencing', 'loops', 'conditionals', 'debugging', 'problem solving', 'problem-solving'],
   coding: ['coding', 'code', 'programming', 'scratch', 'scratchjr', 'scratch jr', 'block-based', 'blocks', 'python', 'javascript', 'snap', 'code.org', 'app lab', 'game design', 'apps'],
   unplugged: ['unplugged', 'offline', 'hands-on', 'manipulatives', 'kinesthetic'],
-  'robotics & making': ['robotics', 'robot', 'robots', 'microbit', 'micro', 'sphero', 'lego', 'spike', 'arduino', 'bee-bot', 'bee-bots', 'beebot', 'dash', 'drones', 'makerspace', 'maker', 'making', 'physical computing', 'circuits', 'engineering', 'stem', 'steam'],
+  'robotics & making': ['robotics', 'robot', 'robots', 'microbit', 'micro', 'sphero', 'lego', 'arduino', 'bee-bot', 'bee-bots', 'beebot', 'drones', 'makerspace', 'maker', 'makers', 'physical computing', 'circuits', 'engineering', 'stem', 'steam'],
   'AI': ['ai', 'artificial intelligence', 'machine learning', 'chatgpt', 'generative', 'genai', 'ai literacy', 'chatbot', 'chatbots', 'large language', 'responsible use', 'acceptable use', 'academic integrity', 'ai ethics', 'ai policy'],
   'data science': ['data', 'data science', 'datasets', 'dataset', 'spreadsheets', 'visualization', 'visualisation', 'graphs', 'statistics'],
   'cyber & digital citizenship': ['cybersecurity', 'cyber', 'digital citizenship', 'online safety', 'privacy', 'internet safety', 'media literacy'],
@@ -34,7 +34,15 @@ export const CONCEPTS = {
   'early grades': ['elementary', 'primary', 'kindergarten', 'k-2', 'k-5', 'prek', 'pre-k', 'early childhood', 'early grades', 'first grade', 'second grade', 'third grade', 'lower grades', 'young learners'],
   'middle school': ['middle school', 'middle', 'grades 6-8', '6-8', 'sixth grade', 'seventh grade', 'eighth grade', 'junior high'],
   'high school': ['high school', 'secondary', 'ap csp', 'ap csa', 'ap computer science', 'dual enrollment', 'grades 9-12', '9-12'],
-  'pathways & careers': ['pathway', 'pathways', 'career', 'careers', 'industry', 'internships', 'internship', 'workforce', 'certification', 'certifications', 'jobs', 'college', 'post-secondary'],
+
+  // Workforce: skills gaps and needs, and how they connect to CS in the classroom
+  'workforce skills gaps': ['skills gap', 'skills gaps', 'skill gaps', 'skills shortage', 'talent shortage', 'shortage', 'shortages', 'talent pipeline', 'pipeline', 'workforce', 'workforce needs', 'workforce development', 'workforce readiness', 'labor market', 'labour market', 'in-demand', 'high-demand', 'hiring', 'hire', 'unfilled', 'employer needs', 'job readiness', 'career readiness', 'career-ready', 'future of work', 'jobs'],
+  'durable & employability skills': ['soft skills', 'durable skills', 'employability', 'employability skills', 'professional skills', 'essential skills', 'teamwork', 'communication skills', 'communication', 'collaboration skills', 'critical thinking', 'adaptability', 'persistence', 'resilience', 'work ethic', 'time management', 'project management', 'presenting', 'presentation skills', 'agile', 'pair programming'],
+  'industry partnerships': ['industry', 'employer', 'employers', 'business', 'businesses', 'company', 'companies', 'industry partners', 'industry partner', 'business partners', 'tech companies', 'advisory board', 'guest speakers', 'guest speaker', 'chamber of commerce', 'workforce board', 'professionals'],
+  'work-based learning': ['work-based learning', 'internship', 'internships', 'apprenticeship', 'apprenticeships', 'pre-apprenticeship', 'job shadowing', 'job shadow', 'externship', 'externships', 'capstone', 'capstones', 'client projects', 'real-world', 'real world', 'authentic problems', 'site visits', 'field trips'],
+  'credentials & certifications': ['certification', 'certifications', 'certificate', 'certificates', 'credential', 'credentials', 'industry credentials', 'micro-credentials', 'microcredentials', 'badges', 'comptia', 'cisco', 'aws', 'google certificates', 'dual enrollment', 'college credit'],
+  'career pathways': ['pathway', 'pathways', 'career', 'careers', 'career exploration', 'career awareness', 'cte', 'career and technical education', 'career technical education', 'college and career', 'post-secondary', 'postsecondary', 'college', 'community college', 'programs of study', 'job', 'occupations'],
+  'IT & tech careers': ['information technology', 'it support', 'help desk', 'tech support', 'networking', 'cloud', 'cloud computing', 'software development', 'software engineering', 'web development', 'ux', 'game development', 'tech jobs', 'tech careers', 'cybersecurity careers'],
 
   // Teaching practice
   'professional learning': ['professional development', 'pd', 'professional learning', 'coaching', 'coach', 'coaches', 'training', 'plc', 'plcs', 'teacher capacity', 'upskilling', 'mentoring', 'mentor', 'co-teaching', 'peer observation', 'lesson study'],

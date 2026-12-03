@@ -34,7 +34,10 @@ discuss discussion discussions conversation conversations explore exploring find
 session sessions lead leading host hosting workshop workshops participants attendees together opportunity
 opportunities walk away takeaway takeaways sense concrete thoughts perspectives hear hearing talk talking spend
 spent compare swap new things partner partners ally allies relationship relationships
-organisation organisations organization organizations programme programmes program programs model models lessons approaches approach interested interesting space time hour hours minute minutes`
+organisation organisations organization organizations programme programmes program programs model models
+show showing shows alongside mapping map maps demo fits fit stronger sticks worth understand seeing telling tell
+beyond toward towards ways looking hoping excited curious especially particularly specific options option
+feel feels full fully confident offering offer lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
 
 // Extra words to ignore, usually the words of the question people are answering.
@@ -127,7 +130,7 @@ function analyze(text) {
       raw = raw.replace(/^-+|-+$/g, '');
       if (raw.length < 2) continue;
       const hit = CONCEPT_OF.get(raw) || CONCEPT_OF.get(stem(raw));
-      if (hit) hit.forEach(c => { if (!IGNORE.has(c.toLowerCase())) concepts.add(c); });
+      if (hit && !STOPWORDS.has(raw)) hit.forEach(c => { if (!IGNORE.has(c.toLowerCase())) concepts.add(c); });
       if (skip(raw)) continue;
       const syn = SYNONYMS[raw];
       const key = syn || stem(raw);
@@ -165,8 +168,10 @@ function termCounts({ sentences, concepts }) {
 export function buildModel(ideas, opts = {}) {
   const tagCount = opts.tagCount ?? 3;
   const surface = new Map(); // stem -> {word -> count}, to show readable tags
+  const conceptsOf = [];
   const docs = ideas.map(idea => {
     const sents = analyze(idea.text);
+    conceptsOf.push(sents.concepts);
     sents.sentences.flat().forEach(t => {
       const m = surface.get(t.key) || new Map();
       m.set(t.word, (m.get(t.word) || 0) + 1);
@@ -298,7 +303,7 @@ export function buildModel(ideas, opts = {}) {
     })
     .sort((a, b) => b.members.length - a.members.length || b.cohesion - a.cohesion);
 
-  return { size: N, tags, sim, similarTo, sharedTerms, clusters };
+  return { size: N, tags, sim, similarTo, sharedTerms, clusters, conceptsOf };
 }
 
 /** Plain-language label for a cosine score. Short texts share few words, so
