@@ -41,7 +41,7 @@ feel feels full fully confident offering offer
 made make pretty whatever group groups activity activities team teams grade grades level levels band bands alot ready
 ready-to-go few bit st nd rd th local
 look looks less side regular cover covers totally useful happy friend friends quick example examples support supports courses
-money tool tools strategy strategies
+money tool tools strategy strategies different differently various
 person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
 min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
