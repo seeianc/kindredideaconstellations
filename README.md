@@ -10,6 +10,7 @@ A simple idea board. People share an idea in two or three sentences with just th
 | `styles.css` | Styling (follows the visitor's light or dark mode) |
 | `app.js` | Loads and saves ideas, draws the page and the constellation map |
 | `matcher.js` | The text analysis: auto-tags, similarity and grouping |
+| `concepts.js` | Concepts that link different wordings of the same topic (edit to suit your audience) |
 | `config.js` | **Your Firebase settings go here**, plus the board title and intro |
 | `sample-ideas.js` | Example ideas, used only in demo mode |
 | `firestore.rules` | Database security rules to paste into Firebase |
@@ -60,7 +61,14 @@ All of this happens in `matcher.js`:
 4. **Auto-tags.** Each idea's three highest-weighted words become its tags. Words that appear in over half the board are skipped once there are six or more ideas.
 5. **Similarity.** Two ideas are compared with **cosine similarity** of their TF-IDF vectors. The page labels scores as *Strong* (0.25 and up), *Good* (0.12 and up) or *Some* (0.05 and up). Short texts share few words, so these numbers run lower than you might expect.
 6. **Groups.** **Average-linkage hierarchical clustering** repeatedly merges the two groups whose ideas are most similar on average, and stops when no pair averages 0.09 or more. Each group is named by the words its members share most.
-7. **Constellation map.** Every idea is drawn as a star. Each idea is linked to its three most similar ideas, with thicker lines for stronger overlap, and stars take their group's colour. The layout uses the **Fruchterman–Reingold force-directed algorithm**: all stars push apart, while linked stars and members of the same group pull together, so related ideas settle near each other.
+7. **Constellation map.** Brighter stars connect more strongly to the rest of the board. Zoom with the buttons, pinch or Ctrl/⌘ + scroll, drag to pan, or go full screen. Every idea is drawn as a star. Each idea is linked to its three most similar ideas, with thicker lines for stronger overlap, and stars take their group's colour. The layout uses the **Fruchterman–Reingold force-directed algorithm**: all stars push apart, while linked stars and members of the same group pull together, so related ideas settle near each other.
+
+### Concepts and ignored words
+
+- **Concepts** (`concepts.js`) link different wordings of one topic. "Drought", "flood" and "extreme heat" all count towards *climate*; "teens", "adolescents" and "young people" towards *youth*. Each idea keeps its own words too, so ideas that share the exact word still score higher. Concepts often become tags and group names.
+- **Ignored words**: words in the question (`ignoreWords` in `config.js`) and generic event words ("session", "learn", "connect", "share") are left out, so ideas don't match just because they answer the question the same way.
+- **Very common words**: once there are 8 or more ideas, any word or concept used by more than 40% of them is ignored, because it no longer tells ideas apart.
+- **Tags favour shared terms**: a word or concept that also appears in other ideas ranks above a word only one person used.
 
 ### Tuning
 

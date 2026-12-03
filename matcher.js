@@ -10,6 +10,12 @@
 //   5. Similarity: cosine similarity between TF-IDF vectors.
 //   6. Groups: average-linkage hierarchical clustering, labelled by the
 //      top terms of each group's centroid.
+//
+// Concepts (concepts.js) add a shared feature for different wordings of the same
+// idea, and words that appear in most ideas are ignored, so overlaps reflect what
+// ideas are about rather than how people phrase an answer.
+
+import { CONCEPTS } from './concepts.js';
 
 const STOPWORDS = new Set(`a about above after again against all also am an and any are aren as at be because been
 before being below between both but by can could did do does doing don down during each even every few for from
@@ -21,15 +27,30 @@ until up us use used using very want wants was way ways we well were what when w
 with would you your yours yourself yourselves idea ideas maybe could would able help helps helping something someone
 everyone anyone kind sort around across within without already still yet else via etc year years time times day days see real close small big build bring turn run give given
 going go goes come take takes put set start started try trying keep good great better best simple easy own
-behind near nearby next first last each part whole sure place places home week weekly month monthly high low empty`
+behind near nearby next first last each part whole sure place places home week weekly month monthly high low empty
+id ive im ill youd youre youve weve wed theyre theyve dont cant wont didnt isnt lets thats whats
+hope hoping like love learn learned leave meet meeting share sharing connect connecting connection connections
+discuss discussion discussions conversation conversations explore exploring find finding others other working work
+session sessions lead leading host hosting workshop workshops participants attendees together opportunity
+opportunities walk away takeaway takeaways sense concrete thoughts perspectives hear hearing talk talking spend
+spent compare swap new things partner partners ally allies relationship relationships
+organisation organisations organization organizations programme programmes program programs model models lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
+
+// Extra words to ignore, usually the words of the question people are answering.
+const IGNORE = new Set();
+export function setIgnoreWords(words) {
+  IGNORE.clear();
+  (words || []).forEach(w => String(w).toLowerCase().split(/\s+/).filter(Boolean).forEach(x => { IGNORE.add(x); IGNORE.add(stem(x)); }));
+}
+const skip = w => STOPWORDS.has(w) || IGNORE.has(w);
 
 // Words that mean roughly the same thing are merged before stemming.
 const SYNONYMS = {
   kids: 'child', kid: 'child', children: 'child', youngsters: 'child', youngster: 'child',
   teens: 'teen', teenagers: 'teen', teenager: 'teen', adolescents: 'teen',
   seniors: 'senior', elderly: 'senior', elders: 'senior', retirees: 'senior',
-  coding: 'code', programming: 'code', program: 'code', programs: 'code', coder: 'code', coders: 'code', software: 'code',
+  coding: 'code', programming: 'code', coder: 'code', coders: 'code', software: 'code',
   robotics: 'robot', robots: 'robot',
   ai: 'ai', 'artificial': 'ai', ml: 'ai',
   gardening: 'garden', gardens: 'garden', gardeners: 'garden', gardener: 'garden', farming: 'farm', farms: 'farm', farmers: 'farm',
@@ -68,22 +89,48 @@ function stem(w) {
   return w;
 }
 
-// Returns a list of sentences, each a list of {key, word} content tokens.
+// Concept lookup: single words by their stem, phrases joined with hyphens.
+const CONCEPT_OF = new Map();   // word stem or hyphenated phrase -> concept names
+const PHRASES = [];             // [regex, hyphenated] for multi-word entries
+for (const [name, words] of Object.entries(CONCEPTS)) {
+  for (const w of words) {
+    const lw = w.toLowerCase().trim();
+    let key = lw;
+    if (/\s/.test(lw)) {
+      key = lw.split(/\s+/).join('-');
+      PHRASES.push([new RegExp('\\b' + lw.split(/\s+/).join('\\s+') + '\\b', 'g'), key]);
+    } else if (!lw.includes('-')) key = stem(lw);
+    const list = CONCEPT_OF.get(key) || [];
+    if (!list.includes(name)) list.push(name);
+    CONCEPT_OF.set(key, list);
+  }
+}
+PHRASES.sort((a, b) => b[1].length - a[1].length); // longest phrases first
+export const CONCEPT_PREFIX = '#';
+
+// Returns {sentences, concepts}: sentences are lists of {key, word} content tokens,
+// concepts the names of the concepts the text touches.
 function analyze(text) {
-  const sentences = String(text || '').toLowerCase().split(/[.!?;\n]+/);
-  return sentences.map(s => {
-    const words = s.replace(/[’']/g, '').match(/[a-z][a-z0-9-]*/g) || [];
+  let lower = String(text || '').toLowerCase().replace(/[’']/g, '');
+  for (const [re, joined] of PHRASES) lower = lower.replace(re, joined);
+  const concepts = new Set();
+  const sentences = lower.split(/[.!?;\n]+/).map(s => {
+    const words = s.match(/[a-z][a-z0-9-]*/g) || [];
     const out = [];
     for (let raw of words) {
       raw = raw.replace(/^-+|-+$/g, '');
-      if (raw.length < 2 || STOPWORDS.has(raw)) continue;
+      if (raw.length < 2) continue;
+      const hit = CONCEPT_OF.get(raw) || CONCEPT_OF.get(stem(raw));
+      if (hit) hit.forEach(c => concepts.add(c));
+      if (skip(raw)) continue;
       const syn = SYNONYMS[raw];
       const key = syn || stem(raw);
-      if (key.length < 2 || STOPWORDS.has(key)) continue;
-      out.push({ key, word: syn || raw });
+      if (key.length < 2 || skip(key)) continue;
+      out.push({ key, word: syn || raw.replace(/-/g, ' ') });
     }
     return out;
   }).filter(s => s.length);
+  return { sentences, concepts: [...concepts] };
 }
 
 // Two-word phrases add precision, but on 2-3 sentence texts too much phrase weight
@@ -91,8 +138,9 @@ function analyze(text) {
 let BIGRAM_WEIGHT = 0.35;
 export function setBigramWeight(w) { BIGRAM_WEIGHT = Math.max(0.01, w); }
 
-function termCounts(sentences) {
+function termCounts({ sentences, concepts }) {
   const tf = new Map();
+  concepts.forEach(c => tf.set(CONCEPT_PREFIX + c, 1));
   const add = (k, w) => tf.set(k, (tf.get(k) || 0) + w);
   for (const s of sentences) {
     s.forEach(t => add(t.key, 1));
@@ -113,7 +161,7 @@ export function buildModel(ideas, opts = {}) {
   const surface = new Map(); // stem -> {word -> count}, to show readable tags
   const docs = ideas.map(idea => {
     const sents = analyze(idea.text);
-    sents.flat().forEach(t => {
+    sents.sentences.flat().forEach(t => {
       const m = surface.get(t.key) || new Map();
       m.set(t.word, (m.get(t.word) || 0) + 1);
       surface.set(t.key, m);
@@ -125,11 +173,14 @@ export function buildModel(ideas, opts = {}) {
   const df = new Map();
   docs.forEach(tf => tf.forEach((_, k) => df.set(k, (df.get(k) || 0) + 1)));
   const idf = k => Math.log((1 + N) / (1 + df.get(k))) + 1;
+  // Terms in most ideas (the shape of an answer, not its subject) don't tell ideas apart.
+  const common = k => N >= 8 && df.get(k) / N > 0.4;
 
   const vectors = docs.map(tf => {
     const v = new Map();
     let norm = 0;
     tf.forEach((c, k) => {
+      if (common(k)) return;
       const w = (c > 1 ? 1 + Math.log(c) : c) * idf(k); // sublinear term frequency
       v.set(k, w);
       norm += w * w;
@@ -139,25 +190,30 @@ export function buildModel(ideas, opts = {}) {
     return v;
   });
 
-  const readable = key => key.split(' ').map(part => {
+  const readable = key => key.startsWith(CONCEPT_PREFIX) ? key.slice(1) : key.split(' ').map(part => {
     const m = surface.get(part);
     if (!m) return part;
     return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
   }).join(' ');
 
+  // A label repeats another if they share a word ("AI & data" and "ai", "housing" and "affordable housing").
+  const wordsOf = l => l.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const overlaps = (shown, label) => shown.some(x => wordsOf(x).some(w => wordsOf(label).includes(w)));
+
   const tagsFor = (vec, n = tagCount) => {
-    // Skip terms that appear on most of the board: they don't distinguish anything.
-    const common = k => N >= 6 && df.get(k) / N > 0.5;
-    const ranked = [...vec.entries()].filter(([k]) => !common(k)).sort((a, b) => b[1] - a[1]);
-    const picked = [];
+    // Prefer terms shared with other ideas: they show what connects ideas,
+    // rather than words only one person used.
+    const score = (k, w) => w * (df.get(k) >= 2 ? 1.6 : 1) * (k.startsWith(CONCEPT_PREFIX) ? 1.2 : 1);
+    const ranked = [...vec.entries()].map(([k, w]) => [k, score(k, w)]).sort((a, b) => b[1] - a[1]);
+    const picked = [], shown = [];
     for (const [k] of ranked) {
       // Avoid repeating a word that's already inside a chosen phrase, and vice versa.
-      const parts = k.split(' ');
-      if (picked.some(p => p === k || p.split(' ').some(x => parts.includes(x)))) continue;
-      picked.push(k);
+      const parts = k.split(' '), label = readable(k);
+      if (overlaps(shown, label) || picked.some(p => p === k || p.split(' ').some(x => parts.includes(x)))) continue;
+      picked.push(k); shown.push(label);
       if (picked.length >= n) break;
     }
-    return picked.map(readable);
+    return shown;
   };
 
   const tags = vectors.map(v => tagsFor(v));
@@ -181,13 +237,14 @@ export function buildModel(ideas, opts = {}) {
     a.forEach((w, k) => { const x = b.get(k); if (x) both.push([k, w * x]); });
     both.sort((p, q) => q[1] - p[1]);
     const out = [];
+    const shown = [];
     for (const [k] of both) {
-      const parts = k.split(' ');
-      if (out.some(p => p.split(' ').some(x => parts.includes(x)))) continue;
-      out.push(k);
+      const parts = k.split(' '), label = readable(k);
+      if (overlaps(shown, label) || out.some(p => p.split(' ').some(x => parts.includes(x)))) continue;
+      out.push(k); shown.push(label);
       if (out.length >= n) break;
     }
-    return out.map(readable);
+    return shown;
   };
 
   /** Most similar ideas to idea i, skipping ids in `exclude`. */

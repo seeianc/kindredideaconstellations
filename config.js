@@ -19,5 +19,7 @@ export const SITE = {
   question: 'What do you want to get out of this convening, and what would you do with 60 minutes?',
   intro: 'Share your answer in two or three sentences. The board reads every idea, tags it automatically, and points you to the people thinking along the same lines.',
   maxIdeas: 500, // newest ideas loaded and compared
+  // Words from the question (and any others) to leave out of tags and matching.
+  ignoreWords: ['convening', 'minutes', 'hour', 'sixty', 'want', 'get'],
   maxGroups: 8,   // largest groups shown; ideas in smaller groups are listed under "Other ideas"
 };

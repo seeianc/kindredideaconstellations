@@ -1,5 +1,5 @@
 import { firebaseConfig, SITE } from './config.js';
-import { buildModel, strength } from './matcher.js';
+import { buildModel, strength, setIgnoreWords } from './matcher.js';
 import { SAMPLE_IDEAS } from './sample-ideas.js';
 
 const FIREBASE_VERSION = '10.12.2';
@@ -13,6 +13,7 @@ const store = {
 };
 
 let ideas = [];          // [{id, initials, text, at}]
+setIgnoreWords(SITE.ignoreWords);
 let model = buildModel([]);
 let myIds = new Set(store.get('kindred.mine', []));
 let openSimilar = new Set();
@@ -104,6 +105,7 @@ function refresh() {
 // (springs weighted by cosine similarity) and pushes all stars apart.
 let layout = {};   // idea id -> {x, y} in 0..1, kept between renders so stars don't jump
 let sky = null;    // {edges, color} for drawing
+const view = { k: 1, x: 0, y: 0 }; // map zoom (k) and pan (x, y), see zoomAt
 
 function renderSky() {
   const n = ideas.length;
@@ -160,7 +162,12 @@ function renderSky() {
   }
   layout = {};
   ideas.forEach((x, i) => { layout[x.id] = pos[i]; });
-  sky = { edges, color };
+  // Brightness: how strongly each idea connects to the rest of the board
+  // (sum of its overlaps with other ideas), scaled so the best-connected star is brightest.
+  const reach = ideas.map((_, i) => { let s = 0; for (let j = 0; j < n; j++) if (j !== i && model.sim[i][j] >= 0.07) s += model.sim[i][j]; return s; });
+  const maxReach = Math.max(...reach, 1e-6);
+  const glow = reach.map(r => Math.sqrt(r / maxReach)); // sqrt lifts mid-connected stars a little
+  sky = { edges, color, glow };
 
   const leg = model.clusters.map((c, k) =>
     `<span><i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(c.label.slice(0, 2).join(' · '))}</span>`).join('');
@@ -182,7 +189,8 @@ function drawSky() {
   const top = $('sky').querySelector('.cap').offsetHeight + 16 + pad;
   const bottom = H - $('legend').offsetHeight - 14 - pad;
   const P = i => { const p = layout[ideas[i].id];
-    return { x: pad + (ideas.length > 1 ? p.x : 0.5) * (W - 2 * pad), y: top + (ideas.length > 1 ? p.y : 0.5) * Math.max(40, bottom - top) }; };
+    const x = pad + (ideas.length > 1 ? p.x : 0.5) * (W - 2 * pad - 44), y = top + (ideas.length > 1 ? p.y : 0.5) * Math.max(40, bottom - top);
+    return { x: (x - W / 2) * view.k + W / 2 + view.x, y: (y - H / 2) * view.k + H / 2 + view.y }; };
   const bg = BG_STARS.map(s => `<circle cx="${(s.x * W).toFixed(1)}" cy="${(s.y * H).toFixed(1)}" r="${s.s}" fill="#fff" opacity="${s.o}"/>`).join('');
   const lines = sky.edges.map(e => {
     const a = P(e.a), b = P(e.b);
@@ -190,14 +198,16 @@ function drawSky() {
   }).join('');
   const stars = ideas.map((x, i) => {
     const c = P(i), mine = myIds.has(x.id), r = mine ? 17 : (small ? 12 : 14);
-    const fill = mine ? '#ffd23f' : sky.color[i];
+    const fill = mine ? '#ffd23f' : sky.color[i], g = mine ? 1 : sky.glow[i];
     return `<g class="node" data-i="${i}" tabindex="0" role="button" aria-label="${esc(x.initials)}: ${esc(snippet(x.text, 80))}">
-      <circle class="halo${mine ? ' me' : ''}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r + 9}" fill="${fill}" opacity=".22"/>
-      <circle class="core" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r}" fill="${fill}"/>
+      ${g > 0.6 ? `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + 14 + 16 * g).toFixed(1)}" fill="url(#starGlow)" style="color:${fill}" opacity="${(g * 0.7).toFixed(2)}" pointer-events="none"/>` : ''}
+      <circle class="halo${mine ? ' me' : ''}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${(r + 4 + 10 * g).toFixed(1)}" fill="${fill}" opacity="${(0.08 + 0.3 * g).toFixed(2)}"/>
+      <circle class="core" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="${(0.45 + 0.55 * g).toFixed(2)}"/>
       <text x="${c.x.toFixed(1)}" y="${(c.y + 4).toFixed(1)}" text-anchor="middle" font-size="${small ? 10 : 11}" font-weight="700" fill="${mine ? '#3a2c00' : '#fff'}" font-family="Familjen Grotesk, sans-serif" pointer-events="none">${esc(x.initials)}</text>
     </g>`;
   }).join('');
-  svg.innerHTML = bg + lines + stars;
+  const defs = '<defs><radialGradient id="starGlow"><stop offset="0" stop-color="currentColor" stop-opacity=".55"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></radialGradient></defs>';
+  svg.innerHTML = defs + bg + lines + stars;
 }
 
 const snippet = (t, n = 90) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '…' : t);
@@ -302,7 +312,92 @@ function jumpTo(i) {
   const li = document.querySelector(`#ideas > li[data-id="${CSS.escape(id)}"]`);
   if (li) { li.scrollIntoView({ behavior: 'smooth', block: 'center' }); li.classList.remove('flash'); void li.offsetWidth; li.classList.add('flash'); }
 }
-$('svg').addEventListener('click', e => { const g = e.target.closest('.node'); if (g) jumpTo(+g.dataset.i); });
+$('svg').addEventListener('click', e => {
+  if (dragged) return; // the pointer was dragging the map, not tapping a star
+  const g = e.target.closest('.node'); if (!g) return;
+  if (document.fullscreenElement) document.exitFullscreen().then(() => jumpTo(+g.dataset.i)); else jumpTo(+g.dataset.i);
+});
+
+// ---------- map zoom and pan ----------
+// Zooming spreads the stars apart (they keep their size), so crowded groups can be read.
+const ZOOM_MIN = 1, ZOOM_MAX = 8;
+function zoomAt(factor, cx, cy) {
+  const svg = $('svg'), W = svg.clientWidth, H = svg.clientHeight;
+  if (cx === undefined) { cx = W / 2; cy = H / 2; }
+  const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, view.k * factor));
+  // Keep the point under the cursor in place.
+  view.x = cx - W / 2 - (cx - W / 2 - view.x) * (k / view.k);
+  view.y = cy - H / 2 - (cy - H / 2 - view.y) * (k / view.k);
+  view.k = k;
+  clampView();
+}
+function clampView() {
+  const svg = $('svg'), W = svg.clientWidth, H = svg.clientHeight;
+  if (view.k === 1) { view.x = 0; view.y = 0; }
+  const mx = W * (view.k - 1) / 2 + W * 0.25, my = H * (view.k - 1) / 2 + H * 0.25;
+  view.x = Math.max(-mx, Math.min(mx, view.x));
+  view.y = Math.max(-my, Math.min(my, view.y));
+  svg.classList.toggle('zoomed', view.k > 1);
+  $('tip').style.opacity = 0;
+  drawSky();
+}
+$('zoomIn').addEventListener('click', () => zoomAt(1.5));
+$('zoomOut').addEventListener('click', () => zoomAt(1 / 1.5));
+$('zoomReset').addEventListener('click', () => { view.k = 1; clampView(); });
+$('zoomFull').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if ($('sky').requestFullscreen) $('sky').requestFullscreen();
+});
+if (!document.fullscreenEnabled) $('zoomFull').hidden = true;
+document.addEventListener('fullscreenchange', () => {
+  $('zoomFull').setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+  $('zoomFull').title = $('zoomFull').getAttribute('aria-label');
+});
+
+// Ctrl/Cmd + scroll, and trackpad pinch (which browsers report as ctrl + wheel), zoom the map.
+// A plain scroll still scrolls the page.
+$('svg').addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const r = $('svg').getBoundingClientRect();
+  zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
+
+// Drag to pan; two fingers to pinch-zoom.
+const pointers = new Map();
+let dragged = false, pinchDist = 0;
+$('svg').addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) dragged = false;
+  if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchDist = Math.hypot(a.x - b.x, a.y - b.y); }
+});
+$('svg').addEventListener('pointermove', e => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  const now = { x: e.clientX, y: e.clientY };
+  pointers.set(e.pointerId, now);
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = $('svg').getBoundingClientRect();
+    if (pinchDist) zoomAt(d / pinchDist, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+    pinchDist = d; dragged = true;
+    return;
+  }
+  const dx = now.x - prev.x, dy = now.y - prev.y;
+  if (!dragged && Math.hypot(dx, dy) < 3) { pointers.set(e.pointerId, prev); return; }
+  if (view.k === 1 && e.pointerType === 'touch') return; // let the page scroll when not zoomed
+  dragged = true;
+  $('svg').classList.add('dragging');
+  if (!$('svg').hasPointerCapture(e.pointerId)) $('svg').setPointerCapture(e.pointerId);
+  view.x += dx; view.y += dy;
+  clampView();
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchDist = 0;
+  if (!pointers.size) $('svg').classList.remove('dragging');
+};
+$('svg').addEventListener('pointerup', endPointer);
+$('svg').addEventListener('pointercancel', endPointer);
 $('svg').addEventListener('keydown', e => {
   if (e.key !== 'Enter' && e.key !== ' ') return;
   const g = e.target.closest('.node'); if (g) { e.preventDefault(); jumpTo(+g.dataset.i); }
