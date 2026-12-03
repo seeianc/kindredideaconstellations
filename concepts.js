@@ -18,7 +18,7 @@ export const CONCEPTS = {
   'computational thinking': ['computational thinking', 'ct', 'computational', 'abstraction', 'decomposition', 'pattern recognition', 'algorithmic thinking', 'algorithms', 'algorithm', 'logic', 'sequencing', 'loops', 'conditionals', 'debugging', 'problem solving', 'problem-solving'],
   coding: ['coding', 'code', 'programming', 'scratch', 'scratchjr', 'scratch jr', 'block-based', 'blocks', 'python', 'javascript', 'snap', 'code.org', 'app lab', 'game design', 'apps'],
   unplugged: ['unplugged', 'offline', 'hands-on', 'manipulatives', 'kinesthetic'],
-  'robotics & making': ['robotics', 'robot', 'robots', 'microbit', 'micro', 'sphero', 'lego', 'arduino', 'bee-bot', 'bee-bots', 'beebot', 'drones', 'makerspace', 'maker', 'makers', 'physical computing', 'circuits', 'engineering', 'stem', 'steam'],
+  'robotics & making': ['robotics', 'robot', 'robots', 'microbit', 'microbits', 'sphero', 'lego', 'arduino', 'bee-bot', 'bee-bots', 'beebot', 'drones', 'makerspace', 'maker', 'makers', 'physical computing', 'circuits', 'engineering', 'stem', 'steam'],
   'AI': ['ai', 'artificial intelligence', 'machine learning', 'chatgpt', 'generative', 'genai', 'ai literacy', 'chatbot', 'chatbots', 'large language', 'responsible use', 'acceptable use', 'academic integrity', 'ai ethics', 'ai policy'],
   'data science': ['data', 'data science', 'datasets', 'dataset', 'spreadsheets', 'visualization', 'visualisation', 'graphs', 'statistics'],
   'cyber & digital citizenship': ['cybersecurity', 'cyber', 'digital citizenship', 'online safety', 'privacy', 'internet safety', 'media literacy'],

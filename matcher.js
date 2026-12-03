@@ -120,7 +120,7 @@ export const CONCEPT_PREFIX = '#';
 // Returns {sentences, concepts}: sentences are lists of {key, word} content tokens,
 // concepts the names of the concepts the text touches.
 function analyze(text) {
-  let lower = String(text || '').toLowerCase().replace(/[’']/g, '');
+  let lower = String(text || '').toLowerCase().replace(/[’']/g, '').replace(/\bmicro\s*:\s*bit/g, 'microbit');
   for (const [re, joined] of PHRASES) lower = lower.replace(re, joined);
   const concepts = new Set();
   const sentences = lower.split(/[.!?;\n]+/).map(s => {
