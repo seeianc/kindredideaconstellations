@@ -5,12 +5,12 @@
 // While apiKey is empty the site runs in DEMO MODE: it shows sample ideas and
 // keeps anything you submit in this browser only.
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  apiKey: 'AIzaSyBIQ42Y93piX8zLCdbQm52i3KVzDRGWD4I',
+  authDomain: 'kindredideaconstellations.firebaseapp.com',
+  projectId: 'kindredideaconstellations',
+  storageBucket: 'kindredideaconstellations.firebasestorage.app',
+  messagingSenderId: '737446286805',
+  appId: '1:737446286805:web:68f5e269c88b933a39595c',
 };
 
 // Board settings
