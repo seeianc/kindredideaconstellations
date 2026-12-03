@@ -39,7 +39,7 @@ show showing shows alongside mapping map maps demo fits fit stronger sticks wort
 beyond toward towards ways looking hoping excited curious especially particularly specific options option
 feel feels full fully confident offering offer
 made make pretty whatever group groups activity activities team teams grade grades level levels band bands alot ready
-ready-to-go few bit st nd rd th
+ready-to-go few bit st nd rd th local
 person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
 min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
