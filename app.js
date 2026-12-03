@@ -276,6 +276,14 @@ function sharedConcepts(members) {
   return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 6);
 }
 
+let restOpen = false; // whether "Not in a group yet" is expanded; kept when the board updates
+$('groups').addEventListener('toggle', e => {
+  if (e.target.id !== 'restMore') return;
+  restOpen = e.target.open;
+  const n = e.target.querySelectorAll('li').length;
+  e.target.querySelector('summary').textContent = `${restOpen ? 'Hide' : 'Show'} all ${n} ${n === 1 ? 'idea' : 'ideas'}`;
+}, true);
+
 function renderGroups() {
   if (!model.clusters.length) {
     $('groups').innerHTML = '<p class="empty">Groups appear once a few related ideas are on the board.</p>';
@@ -300,7 +308,11 @@ function renderGroups() {
     <article class="group" style="border-top-color:#8d96c4">
       <h3>Not in a group yet</h3>
       <div class="n">${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'} with no close match to a group yet</div>
-      <ul>${rest.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+      <div class="og-people">${rest.map(i => `<span title="${esc(snippet(ideas[i].text, 120))}"><i style="background:#8d96c4"></i>${esc(ideas[i].initials)}</span>`).join('')}</div>
+      <details class="restMore" id="restMore"${restOpen ? ' open' : ''}>
+        <summary>${restOpen ? 'Hide' : 'Show'} all ${rest.length} ${rest.length === 1 ? 'idea' : 'ideas'}</summary>
+        <ul>${rest.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+      </details>
     </article>` : '';
   // Smaller clusters that didn't make the main groups: listed briefly as other possible sessions.
   const groupOf = new Map();
