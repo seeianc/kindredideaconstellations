@@ -89,6 +89,10 @@ function setStatus(t) { $('status').textContent = t; }
 // ---------- rendering ----------
 function refresh() {
   model = buildModel(ideas);
+  // Keep the largest groups (clusters come sorted by size); fold the rest into "Other ideas".
+  const maxGroups = SITE.maxGroups ?? 8;
+  model.otherGrouped = model.clusters.slice(maxGroups).flatMap(c => c.members);
+  model.clusters = model.clusters.slice(0, maxGroups);
   renderYours();
   renderGroups();
   renderIdeas();
@@ -158,7 +162,7 @@ function renderSky() {
   ideas.forEach((x, i) => { layout[x.id] = pos[i]; });
   sky = { edges, color };
 
-  const leg = model.clusters.slice(0, 6).map((c, k) =>
+  const leg = model.clusters.map((c, k) =>
     `<span><i style="background:${GROUP_COLORS[k % GROUP_COLORS.length]}"></i>${esc(c.label.slice(0, 2).join(' · '))}</span>`).join('');
   $('legend').innerHTML = (myIds.size ? '<span><i style="background:#ffd23f"></i>Your ideas</span>' : '') + leg;
   drawSky();
@@ -234,7 +238,12 @@ function renderGroups() {
       <h3>${esc(c.label.join(' · '))}</h3>
       <div class="n">${c.members.length} ideas</div>
       <ul>${c.members.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
-    </article>`).join('');
+    </article>`).join('') + (model.otherGrouped.length ? `
+    <article class="group" style="border-top-color:#8d96c4">
+      <h3>Other ideas</h3>
+      <div class="n">${model.otherGrouped.length} ideas in smaller groups</div>
+      <ul>${model.otherGrouped.map(i => `<li><b>${esc(ideas[i].initials)}</b>: ${esc(snippet(ideas[i].text))}</li>`).join('')}</ul>
+    </article>` : '');
 }
 
 function renderIdeas() {
