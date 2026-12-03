@@ -342,7 +342,7 @@ function renderGroups() {
     <article class="group" style="border-top-color:${GROUP_COLORS[k % GROUP_COLORS.length]}">
       <h3>${esc(c.label.join(' · '))}</h3>
       <div class="n">${c.members.length} ideas${c.members.length > c.core.size ? ` · ${c.core.size} core, ${c.members.length - c.core.size} close ${c.members.length - c.core.size === 1 ? 'match' : 'matches'}` : ''} · closest fit first</div>
-      ${shared.length ? `<div class="concepts"><span>Shared CS concepts</span><div class="chips">${shared.map(([name, n]) =>
+      ${shared.length ? `<div class="concepts"><span>Shared concepts</span><div class="chips">${shared.map(([name, n]) =>
         `<span class="chip shared">${esc(name)} <b>${n}/${c.members.length}</b></span>`).join('')}</div></div>` : ''}
       <ul>${c.members.slice(0, GROUP_PREVIEW).map(li).join('')}</ul>
       ${c.members.length > GROUP_PREVIEW ? `<details class="more" data-key="${esc(key)}"${openGroups.has(key) ? ' open' : ''}>
