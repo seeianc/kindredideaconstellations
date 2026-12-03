@@ -42,7 +42,7 @@ made make pretty whatever group groups activity activities team teams grade grad
 ready-to-go few bit st nd rd th local
 look looks less side regular cover covers totally useful happy friend friends quick example examples support supports courses
 money tool tools strategy strategies different differently various
-event events particular chance chat chatting arent wasnt werent doesnt havent hasnt shouldnt wouldnt couldnt seriously amazing fantastic awesome yay wow remember winter spring autumn
+event events another two three particular chance chat chatting arent wasnt werent doesnt havent hasnt shouldnt wouldnt couldnt seriously amazing fantastic awesome yay wow remember winter spring autumn
 person persons person-to-person actually honestly anything everything everyone open sure excited know knowing coming
 min mins mostly still yet whats really stuff lessons approaches approach interested interesting space time hour hours minute minutes`
   .split(/\s+/));
@@ -124,6 +124,23 @@ for (const [name, words] of Object.entries(CONCEPTS)) {
 }
 PHRASES.sort((a, b) => b[1].length - a[1].length); // longest phrases first
 export const CONCEPT_PREFIX = '#';
+export const KEYWORD_PREFIX = '@';
+export const MAX_KEYWORDS = 5, MAX_HIDDEN = 12, KEYWORD_LENGTH = 30;
+
+/** Tidies keywords an author typed: letters, numbers, spaces, & ' - only; short; no repeats. */
+export function cleanKeywords(list) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const w = String(raw).replace(/[^\p{L}\p{N} &'-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, KEYWORD_LENGTH).trim();
+    if (w.length >= 2 && !out.some(x => x.toLowerCase() === w.toLowerCase())) out.push(w);
+    if (out.length >= MAX_KEYWORDS) break;
+  }
+  return out;
+}
+/** Removed tags, compared in lower case. */
+export function cleanHidden(list) {
+  return [...new Set((Array.isArray(list) ? list : []).map(x => String(x).toLowerCase().trim().slice(0, 60)).filter(Boolean))].slice(0, MAX_HIDDEN);
+}
 
 // Returns {sentences, concepts}: sentences are lists of {key, word} content tokens,
 // concepts the names of the concepts the text touches.
@@ -247,24 +264,62 @@ function termCounts({ sentences, concepts }) {
 
 /**
  * Analyze every idea on the board.
- * @param {Array<{id:string,text:string}>} ideas
+ * An idea can also carry `keywords` its author added (they count towards matching and are always
+ * shown as tags) and `hidden` tags its author removed (those terms no longer count, and the next
+ * best term takes the tag's place).
+ * @param {Array<{id:string,text:string,keywords?:string[],hidden?:string[]}>} ideas
  * @returns model with vectors, tags, similarity lookup and clusters
  */
 export function buildModel(ideas, opts = {}) {
   const tagCount = opts.tagCount ?? 3;
   const surface = new Map(); // stem -> {word -> count}, to show readable tags
-  const conceptsOf = [];
   const fixes = buildFixes(ideas.map(x => x.text));
-  const docs = ideas.map(idea => {
+  const keywordsOf = ideas.map(x => cleanKeywords(x.keywords));
+  const docs = ideas.map((idea, i) => {
     const sents = analyze(idea.text, fixes);
-    conceptsOf.push(sents.concepts);
+    // Added keywords count like words in the idea, plus the whole keyword as its own term.
+    const kws = keywordsOf[i];
+    if (kws.length) {
+      const k = analyze(kws.join('. '));
+      sents.sentences.push(...k.sentences);
+      sents.concepts = [...new Set([...sents.concepts, ...k.concepts])];
+    }
     sents.sentences.flat().forEach(t => {
       const m = surface.get(t.key) || new Map();
       m.set(t.word, (m.get(t.word) || 0) + 1);
       surface.set(t.key, m);
     });
-    return termCounts(sents);
+    const tf = termCounts(sents);
+    kws.forEach(w => tf.set(KEYWORD_PREFIX + w.toLowerCase(), 1));
+    return tf;
   });
+
+  const readable = key => key.startsWith(CONCEPT_PREFIX) || key.startsWith(KEYWORD_PREFIX) ? key.slice(1) : key.split(' ').map(part => {
+    const m = surface.get(part);
+    if (!m) return part;
+    return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  }).join(' ');
+
+  // Removed tags: drop the matching terms (for a single word, also the phrases that contain it;
+  // for a concept, also its words),
+  // so they no longer shape matches or tags.
+  ideas.forEach((idea, i) => {
+    const hidden = new Set(cleanHidden(idea.hidden));
+    if (!hidden.size) return;
+    const tf = docs[i], words = new Set();
+    tf.forEach((_, k) => {
+      if (!hidden.has(readable(k).toLowerCase())) return;
+      tf.delete(k);
+      if (!k.startsWith(CONCEPT_PREFIX) && !k.startsWith(KEYWORD_PREFIX) && !k.includes(' ')) words.add(k);
+    });
+    // A removed concept takes its own words with it ("coding" also removes "code" and "scratch").
+    tf.forEach((_, k) => {
+      if (k.startsWith(CONCEPT_PREFIX) || k.startsWith(KEYWORD_PREFIX) || k.includes(' ')) return;
+      if ((CONCEPT_OF.get(k) || []).some(c => hidden.has(c.toLowerCase()))) { tf.delete(k); words.add(k); }
+    });
+    if (words.size) tf.forEach((_, k) => { if (k.includes(' ') && k.split(' ').some(p => words.has(p))) tf.delete(k); });
+  });
+  const conceptsOf = docs.map(tf => [...tf.keys()].filter(k => k.startsWith(CONCEPT_PREFIX)).map(k => k.slice(1)));
 
   const N = docs.length;
   const df = new Map();
@@ -287,33 +342,29 @@ export function buildModel(ideas, opts = {}) {
     return v;
   });
 
-  const readable = key => key.startsWith(CONCEPT_PREFIX) ? key.slice(1) : key.split(' ').map(part => {
-    const m = surface.get(part);
-    if (!m) return part;
-    return [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  }).join(' ');
-
   // A label repeats another if they share a word ("AI & data" and "ai", "housing" and "affordable housing").
   const wordsOf = l => l.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => SYNONYMS[w] || stem(w)); // "coding" repeats "code"
   const overlaps = (shown, label) => shown.some(x => wordsOf(x).some(w => wordsOf(label).includes(w)));
 
-  const tagsFor = (vec, n = tagCount) => {
+  const tagsFor = (vec, n = tagCount, keep = []) => {
     // Prefer terms shared with other ideas: they show what connects ideas,
     // rather than words only one person used.
     const score = (k, w) => w * (df.get(k) >= 2 ? 1.6 : 1) * (k.startsWith(CONCEPT_PREFIX) ? 1.2 : 1);
     const ranked = [...vec.entries()].map(([k, w]) => [k, score(k, w)]).sort((a, b) => b[1] - a[1]);
-    const picked = [], shown = [];
+    const picked = [], shown = [...keep];
+    if (shown.length >= n) return shown;
     for (const [k] of ranked) {
+      if (keep.length && k.startsWith(KEYWORD_PREFIX)) continue; // already shown as typed
       // Avoid repeating a word that's already inside a chosen phrase, and vice versa.
       const parts = k.split(' '), label = readable(k);
       if (overlaps(shown, label) || picked.some(p => p === k || p.split(' ').some(x => parts.includes(x)))) continue;
       picked.push(k); shown.push(label);
-      if (picked.length >= n) break;
+      if (shown.length >= n) break;
     }
     return shown;
   };
 
-  const tags = vectors.map(v => tagsFor(v));
+  const tags = vectors.map((v, i) => tagsFor(v, tagCount, keywordsOf[i]));
 
   const cosine = (a, b) => {
     let s = 0;
@@ -389,7 +440,7 @@ export function buildModel(ideas, opts = {}) {
     })
     .sort((a, b) => b.members.length - a.members.length || b.cohesion - a.cohesion);
 
-  return { size: N, tags, sim, similarTo, sharedTerms, clusters, conceptsOf };
+  return { size: N, tags, keywords: keywordsOf, sim, similarTo, sharedTerms, clusters, conceptsOf };
 }
 
 /** Plain-language label for a cosine score. Short texts share few words, so

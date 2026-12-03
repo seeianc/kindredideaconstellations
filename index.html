@@ -6,7 +6,7 @@
 <title>Kindred Ideas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261203135036">
+<link rel="stylesheet" href="styles.css?v=20261203135643">
 </head>
 <body>
 <header class="band top">
@@ -30,7 +30,10 @@
           <label for="fText">Your idea</label>
           <textarea id="fText" maxlength="600" required spellcheck="true" autocorrect="on" autocapitalize="sentences" placeholder="In two or three sentences: what do you want to get out of this convening, and what would you do with 60 minutes?"></textarea>
           <div class="meta"><span id="sentences">0 sentences</span><span id="chars">0 / 600</span></div>
-          <div class="preview" id="preview" hidden><span>Tags it will get</span><div class="chips" id="previewTags"></div></div>
+          <div class="preview" id="preview" hidden><span>Tags it will get · tap × to remove one and the next best takes its place</span><div class="chips" id="previewTags"></div>
+            <button type="button" class="linkbtn" id="fRestore" hidden></button></div>
+          <label for="fKeyword">Your own keywords <span class="opt">(optional)</span></label>
+          <div class="kwRow"><input id="fKeyword" maxlength="30" placeholder="e.g. unplugged, hub events" autocapitalize="off"><button type="button" class="ghost" id="fKwAdd">Add</button></div>
 
           <p class="hint">Your initials and idea are visible to everyone who visits this board.</p>
 
@@ -93,13 +96,13 @@
 <!-- The ?v= stamps make browsers fetch fresh files after each update (run tools/stamp-version.sh before publishing). -->
 <script type="importmap">
 { "imports": {
-  "./config.js": "./config.js?v=20261203135036",
-  "./matcher.js": "./matcher.js?v=20261203135036",
-  "./concepts.js": "./concepts.js?v=20261203135036",
-  "./real-words.js": "./real-words.js?v=20261203135036",
-  "./sample-ideas.js": "./sample-ideas.js?v=20261203135036"
+  "./config.js": "./config.js?v=20261203135643",
+  "./matcher.js": "./matcher.js?v=20261203135643",
+  "./concepts.js": "./concepts.js?v=20261203135643",
+  "./real-words.js": "./real-words.js?v=20261203135643",
+  "./sample-ideas.js": "./sample-ideas.js?v=20261203135643"
 } }
 </script>
-<script type="module" src="app.js?v=20261203135036"></script>
+<script type="module" src="app.js?v=20261203135643"></script>
 </body>
 </html>

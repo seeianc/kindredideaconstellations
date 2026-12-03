@@ -1,5 +1,5 @@
 import { firebaseConfig, SITE } from './config.js';
-import { buildModel, strength, setIgnoreWords } from './matcher.js';
+import { buildModel, strength, setIgnoreWords, cleanKeywords, cleanHidden, MAX_KEYWORDS, KEYWORD_LENGTH } from './matcher.js';
 import { SAMPLE_IDEAS } from './sample-ideas.js';
 
 const FIREBASE_VERSION = '10.12.2';
@@ -18,6 +18,7 @@ let model = buildModel([]);
 let myIds = new Set(store.get('kindred.mine', []));
 let openSimilar = new Set();
 let addIdea = null;      // set once the data source is ready
+let updateIdea = null;   // changes an idea's keywords and removed tags
 let lastSubmit = 0;
 
 document.title = SITE.title;
@@ -43,6 +44,8 @@ async function startFirebase() {
           id: d.id,
           initials: String(x.initials || '?'),
           text: String(x.text || ''),
+          keywords: cleanKeywords(x.keywords),
+          hidden: cleanHidden(x.hidden),
           at: x.createdAt?.toMillis ? x.createdAt.toMillis() : Date.now(),
         };
       });
@@ -54,9 +57,20 @@ async function startFirebase() {
     });
     addIdea = async data => {
       const doc = { initials: data.initials, text: data.text, createdAt: fs.serverTimestamp() };
-      const ref = await fs.addDoc(col, doc);
-      return ref.id;
+      if (data.keywords?.length) doc.keywords = data.keywords;
+      if (data.hidden?.length) doc.hidden = data.hidden;
+      try {
+        return (await fs.addDoc(col, doc)).id;
+      } catch (e) {
+        // If the Firestore rules don't allow keywords yet, still save the idea itself.
+        if (e.code !== 'permission-denied' || !(doc.keywords || doc.hidden)) throw e;
+        delete doc.keywords; delete doc.hidden;
+        const id = (await fs.addDoc(col, doc)).id;
+        keywordsBlocked = true;
+        return id;
+      }
     };
+    updateIdea = (id, patch) => fs.updateDoc(fs.doc(db, 'ideas', id), patch);
   } catch (e) {
     console.error(e);
     setStatus('Could not reach Firebase. Check your connection and the settings in config.js.');
@@ -74,13 +88,19 @@ function startDemo() {
   st.textContent = 'Demo mode: sample ideas shown, and anything you add stays in this browser. Add your Firebase settings to config.js to go live.';
   st.classList.add('demo');
   addIdea = async data => {
-    const idea = { id: 'local-' + Date.now(), initials: data.initials, text: data.text, at: Date.now() };
+    const idea = { id: 'local-' + Date.now(), initials: data.initials, text: data.text, keywords: data.keywords || [], hidden: data.hidden || [], at: Date.now() };
     const saved = store.get('kindred.demo', []);
     saved.unshift(idea);
     store.set('kindred.demo', saved);
     ideas.unshift(idea);
     refresh();
     return idea.id;
+  };
+  updateIdea = async (id, patch) => {
+    const saved = store.get('kindred.demo', []).map(x => x.id === id ? { ...x, ...patch } : x);
+    store.set('kindred.demo', saved);
+    ideas = ideas.map(x => x.id === id ? { ...x, ...patch } : x);
+    refresh();
   };
   refresh();
 }
@@ -269,6 +289,12 @@ function drawSky() {
 
 const snippet = (t, n = 90) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '').replace(/[.,;:!?]+$/, '') + '…' : t);
 const tagChips = (tags, cls = '') => tags.map(t => `<span class="chip ${cls}">${esc(t)}</span>`).join('');
+// Tags on your own ideas (and in the form) can be removed; your keywords are marked with a ✎.
+const editChips = (tags, keywords, attr) => tags.map(t => {
+  const kw = keywords.some(k => k.toLowerCase() === t.toLowerCase());
+  return `<span class="chip edit${kw ? ' kw' : ''}">${kw ? '✎ ' : ''}${esc(t)}<button type="button" class="x" ${attr}="${esc(t)}" data-kw="${kw ? 1 : ''}" aria-label="Remove ${esc(t)}" title="Remove this tag">×</button></span>`;
+}).join('');
+let keywordsBlocked = false;
 const dots = level => `<span class="dots" aria-hidden="true">${[1, 2, 3].map(n => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</span>`;
 
 function matchCard(m) {
@@ -384,6 +410,27 @@ function renderGroups() {
   $('groups').innerHTML = cards + restCard + others;
 }
 
+// Under your own ideas: add a keyword, or bring back tags you removed.
+function keywordTools(x, i) {
+  const full = model.keywords[i].length >= MAX_KEYWORDS;
+  return `<form class="kwTools" data-kwform="${esc(x.id)}">
+    ${full ? '' : `<input name="kw" maxlength="${KEYWORD_LENGTH}" placeholder="Add a keyword" aria-label="Add a keyword to this idea"><button type="submit" class="ghost small">Add</button>`}
+    ${x.hidden?.length ? `<button type="button" class="linkbtn" data-restore="${esc(x.id)}">Bring back ${x.hidden.length} removed ${x.hidden.length === 1 ? 'tag' : 'tags'}</button>` : ''}
+    <span class="kwMsg" role="status"></span>
+  </form>`;
+}
+
+async function changeIdea(id, patch, msgEl) {
+  try {
+    await updateIdea(id, patch);
+  } catch (e) {
+    console.error(e);
+    if (msgEl) msgEl.textContent = e.code === 'permission-denied'
+      ? 'The board isn’t set up to save keyword changes yet. Ask the organiser to update the Firestore rules.'
+      : 'That change could not be saved. Check your connection and try again.';
+  }
+}
+
 function renderIdeas() {
   const q = $('search').value.trim().toLowerCase();
   const rows = ideas.map((x, i) => [x, i]).filter(([x, i]) =>
@@ -400,9 +447,10 @@ function renderIdeas() {
       <div class="by"><b style="color:var(--ink)">${esc(x.initials)}</b>${myIds.has(x.id) ? '<span class="mine-badge">You</span>' : ''}${x.sample ? ' · sample' : ''} · ${new Date(x.at).toLocaleDateString()}</div>
       <p>${esc(x.text)}</p>
       <div class="row">
-        <div class="chips">${tagChips(model.tags[i])}</div>
+        <div class="chips">${myIds.has(x.id) ? editChips(model.tags[i], model.keywords[i], 'data-untag') : tagChips(model.tags[i])}</div>
         ${sim.length ? `<button class="ghost" data-sim="${esc(x.id)}" aria-expanded="${open}">${open ? 'Hide' : 'Show'} similar ideas (${sim.length})</button>` : ''}
       </div>
+      ${myIds.has(x.id) ? keywordTools(x, i) : ''}
       ${open ? `<div class="similar">${sim.map(matchCard).join('')}</div>` : ''}
     </li>`;
   }).join('');
@@ -570,11 +618,30 @@ $('svg').addEventListener('keydown', e => {
 });
 
 $('ideas').addEventListener('click', e => {
+  const x = e.target.closest('[data-untag]'), r = e.target.closest('[data-restore]');
+  if (x || r) {
+    const li = e.target.closest('li[data-id]'), idea = ideas.find(d => d.id === li.dataset.id);
+    const msg = li.querySelector('.kwMsg');
+    if (r) return changeIdea(idea.id, { hidden: [] }, msg);
+    const t = x.dataset.untag;
+    if (x.dataset.kw) return changeIdea(idea.id, { keywords: idea.keywords.filter(k => k.toLowerCase() !== t.toLowerCase()) }, msg);
+    return changeIdea(idea.id, { hidden: cleanHidden([...(idea.hidden || []), t]) }, msg);
+  }
   const b = e.target.closest('[data-sim]');
   if (!b) return;
   const id = b.dataset.sim;
   openSimilar.has(id) ? openSimilar.delete(id) : openSimilar.add(id);
   renderIdeas();
+});
+$('ideas').addEventListener('submit', e => {
+  const f = e.target.closest('[data-kwform]'); if (!f) return;
+  e.preventDefault();
+  const idea = ideas.find(d => d.id === f.dataset.kwform), msg = f.querySelector('.kwMsg');
+  const add = cleanKeywords(f.kw.value.split(','));
+  if (!add.length) { msg.textContent = 'Type a keyword of at least 2 letters.'; return; }
+  const keywords = cleanKeywords([...idea.keywords, ...add]);
+  const hidden = (idea.hidden || []).filter(h => !add.some(k => k.toLowerCase() === h));
+  changeIdea(idea.id, { keywords, hidden }, msg);
 });
 $('search').addEventListener('input', renderIdeas);
 $('groups').addEventListener('click', e => {
@@ -587,6 +654,38 @@ $('groups').addEventListener('click', e => {
 const cleanInitials = v => v.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 4);
 const countSentences = t => t.split(/[.!?]+(?:\s|$)/).filter(s => s.trim().split(/\s+/).length >= 2).length;
 
+// Tags and keywords chosen while writing; saved with the idea.
+let formKeywords = [], formHidden = [];
+function updatePreview() {
+  const t = $('fText').value;
+  if (t.trim().length < 20 && !formKeywords.length) { $('preview').hidden = true; return; }
+  const m = buildModel([...ideas, { text: t, keywords: formKeywords, hidden: formHidden }], { clusters: false });
+  const tags = m.tags[m.size - 1];
+  $('preview').hidden = false;
+  $('previewTags').innerHTML = tags.length ? editChips(tags, m.keywords[m.size - 1], 'data-ftag') : '<span class="none">No tags yet</span>';
+  $('fRestore').hidden = !formHidden.length;
+  $('fRestore').textContent = `Bring back ${formHidden.length} removed ${formHidden.length === 1 ? 'tag' : 'tags'}`;
+  $('fKwAdd').disabled = formKeywords.length >= MAX_KEYWORDS;
+}
+$('previewTags').addEventListener('click', e => {
+  const x = e.target.closest('[data-ftag]'); if (!x) return;
+  const t = x.dataset.ftag;
+  if (x.dataset.kw) formKeywords = formKeywords.filter(k => k.toLowerCase() !== t.toLowerCase());
+  else formHidden = cleanHidden([...formHidden, t]);
+  updatePreview();
+});
+$('fRestore').addEventListener('click', () => { formHidden = []; updatePreview(); });
+function addFormKeyword() {
+  const add = cleanKeywords($('fKeyword').value.split(','));
+  if (!add.length) return;
+  formKeywords = cleanKeywords([...formKeywords, ...add]);
+  formHidden = formHidden.filter(h => !add.some(k => k.toLowerCase() === h));
+  $('fKeyword').value = '';
+  updatePreview();
+}
+$('fKwAdd').addEventListener('click', addFormKeyword);
+$('fKeyword').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addFormKeyword(); } });
+
 let previewTimer = null;
 $('fText').addEventListener('input', () => {
   const t = $('fText').value;
@@ -596,13 +695,7 @@ $('fText').addEventListener('input', () => {
   sEl.className = n > 4 ? 'warn' : '';
   $('chars').textContent = `${t.length} / 600`;
   clearTimeout(previewTimer);
-  previewTimer = setTimeout(() => {
-    if (t.trim().length < 20) { $('preview').hidden = true; return; }
-    const m = buildModel([...ideas, { text: t }], { clusters: false });
-    const tags = m.tags[m.size - 1];
-    $('preview').hidden = !tags.length;
-    $('previewTags').innerHTML = tagChips(tags);
-  }, 300);
+  previewTimer = setTimeout(updatePreview, 300);
 });
 
 $('form').addEventListener('submit', async e => {
@@ -619,13 +712,16 @@ $('form').addEventListener('submit', async e => {
   $('submit').disabled = true;
   $('submit').textContent = 'Sharing…';
   try {
-    const id = await addIdea({ initials, text });
+    addFormKeyword(); // a keyword typed but not yet added
+    const id = await addIdea({ initials, text, keywords: formKeywords, hidden: formHidden });
     lastSubmit = Date.now();
     myIds.add(id);
     store.set('kindred.mine', [...myIds]);
     store.set('kindred.initials', initials);
     $('fText').value = '';
+    formKeywords = []; formHidden = [];
     $('fText').dispatchEvent(new Event('input'));
+    if (keywordsBlocked) { keywordsBlocked = false; setStatus('Your idea was saved, but the board isn’t set up to save keywords yet. Ask the organiser to update the Firestore rules.'); }
     refresh();
     $('yours').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (ex) {

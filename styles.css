@@ -49,6 +49,20 @@ button:disabled { opacity: .5; cursor: default; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 13px; background: var(--blueSoft); color: var(--blue); padding: 3px 10px; border-radius: 99px; white-space: nowrap; }
+.chip.edit { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.chip.kw { background: var(--sun); color: var(--sunInk); }
+.chip .x { background: none; border: 0; color: inherit; font: inherit; font-size: 15px; line-height: 1; padding: 0 4px; cursor: pointer; opacity: .65; border-radius: 99px; }
+.chip .x:hover, .chip .x:focus-visible { opacity: 1; background: rgba(0,0,0,.12); }
+.preview .none { font-size: 13px; }
+.preview .linkbtn { display: block; }
+.opt { font-weight: 400; color: var(--mute); }
+.kwRow { display: flex; gap: 8px; }
+.kwRow input { flex: 1; min-width: 0; }
+.kwTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.kwTools input { width: 200px; max-width: 60%; padding: 6px 10px; font-size: 14px; }
+.kwTools .linkbtn { padding: 0; }
+.kwMsg { font-size: 13px; color: var(--mute); flex-basis: 100%; }
+.kwMsg:empty { display: none; }
 .chip.shared { background: var(--sun); color: var(--sunInk); }
 
 .match { background: var(--bg); border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
@@ -149,3 +163,5 @@ button:disabled { opacity: .5; cursor: default; }
 .matchGrid .match { background: var(--card); }
 .ideas > li.flash { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: var(--blueSoft); } to { background: transparent; } }
+
+[hidden] { display: none !important; }

@@ -2,21 +2,34 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /ideas/{ideaId} {
+      // Keywords an author added (up to 5) and tags they removed (up to 12): optional lists of short text.
+      function okLists(d) {
+        return (!('keywords' in d) || (d.keywords is list && d.keywords.size() <= 5))
+          && (!('hidden' in d) || (d.hidden is list && d.hidden.size() <= 12));
+      }
+
       // Anyone can read the board.
       allow read: if true;
 
       // Anyone can add an idea, but only in the expected shape:
-      // 1-4 capital letters of initials, an idea of 20-600 characters, and a server timestamp.
-      allow create: if request.resource.data.keys().hasOnly(['initials', 'text', 'createdAt'])
+      // 1-4 capital letters of initials, an idea of 20-600 characters, a server timestamp,
+      // and optionally keywords and removed tags.
+      allow create: if request.resource.data.keys().hasOnly(['initials', 'text', 'createdAt', 'keywords', 'hidden'])
         && request.resource.data.initials is string
         && request.resource.data.initials.matches('^[A-Z]{1,4}$')
         && request.resource.data.text is string
         && request.resource.data.text.size() >= 20
         && request.resource.data.text.size() <= 600
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && okLists(request.resource.data);
 
-      // Nobody can edit or delete from the website. Moderate in the Firebase console.
-      allow update, delete: if false;
+      // Only the keywords and removed tags can change after an idea is shared; the idea itself can't.
+      // (The site offers this on ideas shared from the same browser; there are no accounts.)
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keywords', 'hidden'])
+        && okLists(request.resource.data);
+
+      // Nobody can delete from the website. Moderate in the Firebase console.
+      allow delete: if false;
     }
   }
 }
